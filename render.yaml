@@ -1,0 +1,24 @@
+# Render Blueprint — نشر الموقع بخطوة واحدة بعد ربط المستودع
+services:
+  - type: web
+    name: aio-cafeteria
+    runtime: docker
+    plan: starter          # free ما بيدعمش قرص ثابت، فاستخدم starter لو عايزة البيانات تفضل
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: aio-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /data/cafeteria.db
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_USER
+        value: admin
+      - key: ADMIN_PASS
+        sync: false        # هتحطها في لوحة Render مرة واحدة

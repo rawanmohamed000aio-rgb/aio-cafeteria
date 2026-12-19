@@ -1,0 +1,21 @@
+{
+  "name": "aio-cafeteria",
+  "version": "1.0.0",
+  "private": true,
+  "description": "منصة الكافتيريا الرقمية — AIO Cafeteria (Express + SQLite + REST API)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0"
+  }
+}

@@ -1,0 +1,100 @@
+/* Database: schema + first-run seed.
+   better-sqlite3 (synchronous, single file). Set DB_PATH to point elsewhere. */
+const path = require('path');
+const fs = require('fs');
+const Database = require('better-sqlite3');
+const bcrypt = require('bcryptjs');
+const { CATS, SEED_ITEMS, SEED_WEEKLY, SEED } = require('./seed');
+
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'cafeteria.db');
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS categories (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS items (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '', price REAL NOT NULL DEFAULT 0,
+  cat TEXT NOT NULL, img TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, tag TEXT DEFAULT '',
+  sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS today (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  item_id TEXT, title TEXT, description TEXT, price REAL, img TEXT
+);
+CREATE TABLE IF NOT EXISTS weekly (
+  idx INTEGER PRIMARY KEY, day TEXT NOT NULL, item_id TEXT, main TEXT NOT NULL, img TEXT, sides TEXT
+);
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY, no TEXT NOT NULL UNIQUE, name TEXT NOT NULL, emp TEXT NOT NULL,
+  pickup TEXT NOT NULL, payment TEXT NOT NULL, notes TEXT DEFAULT '', total REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'new', stamp TEXT DEFAULT '', created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  item_id TEXT, name TEXT NOT NULL, price REAL NOT NULL, qty INTEGER NOT NULL, img TEXT
+);
+CREATE TABLE IF NOT EXISTS poll_options (
+  item_id TEXT PRIMARY KEY, sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS votes (
+  item_id TEXT NOT NULL, voter TEXT NOT NULL, created_at INTEGER NOT NULL,
+  PRIMARY KEY (item_id, voter)
+);
+CREATE TABLE IF NOT EXISTS suggestions (
+  id TEXT PRIMARY KEY, text TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT DEFAULT '', msg TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  sid TEXT PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_votes_item ON votes(item_id);
+`);
+
+/* ---------- helpers ---------- */
+const setSetting = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
+const getSettings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
+
+/* ---------- first run ---------- */
+function seed() {
+  const hasItems = db.prepare('SELECT COUNT(*) c FROM items').get().c > 0;
+  if (!hasItems) {
+    const insItem = db.prepare('INSERT INTO items(id,name,description,price,cat,img,active,tag,sort) VALUES(?,?,?,?,?,?,?,?,?)');
+    SEED_ITEMS.forEach((it, i) => insItem.run(it.id, it.name, it.desc || '', it.price, it.cat, it.img || '', it.active === false ? 0 : 1, it.tag || '', i));
+    const insCat = db.prepare('INSERT INTO categories(id,name,icon,sort) VALUES(?,?,?,?)');
+    CATS.forEach((c, i) => insCat.run(c.id, c.name, c.icon, i));
+    const insWeek = db.prepare('INSERT INTO weekly(idx,day,item_id,main,img,sides) VALUES(?,?,?,?,?,?)');
+    SEED_WEEKLY.forEach((d, i) => insWeek.run(i, d.day, d.itemId, d.main, d.img, JSON.stringify(d.sides || [])));
+    const t = SEED.today;
+    db.prepare('INSERT INTO today(id,item_id,title,description,price,img) VALUES(1,?,?,?,?,?)')
+      .run(t.itemId, t.title, t.desc, t.price, t.img);
+    const insOpt = db.prepare('INSERT INTO poll_options(item_id,sort) VALUES(?,?)');
+    SEED.poll.options.forEach((id, i) => insOpt.run(id, i));
+    for (const [k, v] of Object.entries(SEED.settings)) setSetting(k, v);
+  }
+
+  const hasAdmin = db.prepare('SELECT COUNT(*) c FROM admins').get().c > 0;
+  if (!hasAdmin) {
+    const user = process.env.ADMIN_USER || 'admin';
+    const pass = process.env.ADMIN_PASS || 'admin123';
+    db.prepare('INSERT INTO admins(username,pass_hash) VALUES(?,?)').run(user, bcrypt.hashSync(pass, 10));
+    console.log('[db] admin created:', user);
+  }
+}
+seed();
+
+module.exports = { db, getSettings, setSetting };
