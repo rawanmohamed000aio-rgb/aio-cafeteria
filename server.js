@@ -355,8 +355,9 @@ app.put('/api/admin/weekly/:idx', requireAdmin, wrap((req, res) => {
   const b = req.body || {};
   const item = b.itemId ? db.prepare('SELECT * FROM items WHERE id=?').get(String(b.itemId)) : null;
   const sides = Array.isArray(b.sides) ? b.sides.map(String).slice(0, 8) : JSON.parse(row.sides || '[]');
+  const dayImg = b.img ? String(b.img) : ((item && item.img) || row.img);
   db.prepare('UPDATE weekly SET main=?,item_id=?,img=?,sides=? WHERE idx=?')
-    .run(String(b.main || row.main).trim(), item ? item.id : row.item_id, (item && item.img) || row.img, JSON.stringify(sides), idx);
+    .run(String(b.main || row.main).trim(), item ? item.id : row.item_id, dayImg, JSON.stringify(sides), idx);
   res.json(weeklyRows());
 }));
 
@@ -375,7 +376,7 @@ app.delete('/api/admin/orders/:id', requireAdmin, wrap((req, res) => {
 }));
 
 app.put('/api/admin/settings', requireAdmin, wrap((req, res) => {
-  const allowed = ['brandAr', 'brandEn', 'tagline', 'hours', 'breakfast', 'lunch', 'phone', 'email', 'address', 'siteUrl'];
+  const allowed = ['brandAr', 'brandEn', 'tagline', 'hours', 'breakfast', 'lunch', 'phone', 'email', 'address', 'heroImg', 'siteUrl'];
   const b = req.body || {};
   for (const k of allowed) if (b[k] != null) setSetting(k, String(b[k]).slice(0, 300));
   res.json(getSettings());
