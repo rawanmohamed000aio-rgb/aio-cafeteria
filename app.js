@@ -62,6 +62,29 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const money=n=>Number(n||0).toLocaleString('en-US');
 const uid=p=>p+'-'+Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-3);
 const imgOf=k=>{if(!k)return '';k=String(k);if(/^(https?:|data:|\/)/.test(k))return k;return '/img/'+k.replace(/\.[a-z]+$/i,'')+'.jpg';};
+/* shrink a photo from the phone into a small JPEG data URL before uploading */
+function shrinkImage(file,maxSide,quality){
+  return new Promise((resolve,reject)=>{
+    if(!file||!/^image\//.test(file.type||'')){reject(new Error('الملف مش صورة'));return;}
+    const url=URL.createObjectURL(file);
+    const im=new Image();
+    im.onload=()=>{
+      try{
+        let w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+        const s=Math.min(1,(maxSide||1200)/Math.max(w,h));
+        w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));
+        const c=document.createElement('canvas');c.width=w;c.height=h;
+        const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+        URL.revokeObjectURL(url);
+        let q=quality||0.85,out=c.toDataURL('image/jpeg',q);
+        while(out.length>1200000&&q>0.45){q-=0.1;out=c.toDataURL('image/jpeg',q);}
+        resolve(out);
+      }catch(e){URL.revokeObjectURL(url);reject(e);}
+    };
+    im.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('تعذّر قراءة الصورة'));};
+    im.src=url;
+  });
+}
 const todayIdx=new Date().getDay(); /* 0=Sun */
 const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
 const nowStamp=()=>{const d=new Date();return d.toLocaleDateString('ar-EG',{day:'2-digit',month:'long'})+' - '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});};
@@ -122,6 +145,7 @@ async function refreshAdmin(){
   ADMIN_DATA={orders:d.orders||[],messages:d.messages||[],suggestions:d.suggestions||[],
     stats:d.stats||{},top:d.top||[],poll:d.poll||{options:[],total:0},items:d.items||[]};
   if(d.items)DB.items=d.items;
+  if(d.categories&&d.categories.length)ADMIN_CATS=d.categories;
   if(d.today)DB.today=d.today;
   if(d.weekly)DB.weekly=d.weekly;
   if(d.settings)DB.settings=d.settings;
@@ -153,6 +177,8 @@ const Api={
   async addItem(data){const r=await req('/admin/items',{method:'POST',body:JSON.stringify(data)});await refresh();return r;},
   async updateItem(id,data){const r=await req('/admin/items/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify(data)});await refresh();return r;},
   async removeItem(id){await req('/admin/items/'+encodeURIComponent(id),{method:'DELETE'});await refresh();},
+  async uploadImage(dataUrl){return req('/admin/upload',{method:'POST',body:JSON.stringify({dataUrl})});},
+  async setCategoryActive(id,active){const r=await req('/admin/categories/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({active})});return r;},
   async setToday(o){const r=await req('/admin/today',{method:'PUT',body:JSON.stringify(o)});await refresh();return r;},
   async setWeekDay(idx,o){const r=await req('/admin/weekly/'+idx,{method:'PUT',body:JSON.stringify(o)});await refresh();return r;},
   async setOrderStatus(id,s){const r=await req('/admin/orders/'+encodeURIComponent(id)+'/status',{method:'PUT',body:JSON.stringify({status:s})});return r;},
@@ -489,8 +515,8 @@ function sideIcon(txt){
 /* ---------- order ---------- */
 let lastOrder=null;
 const STATUS={new:['جديد','st-new'],prep:['قيد التحضير','st-prep'],ready:['جاهز للاستلام','st-ready'],done:['مكتمل','st-done'],cancel:['ملغي','st-cancel']};
-const PAY={instapay:'إنستا باي',wallet:'محفظة إلكترونية',cash:'كاش عند الاستلام'};
-const PICK={counter:'استلام من الكافتيريا',office:'توصيل للمكتب'};
+const PAY={cash:'كاش عند الاستلام'};
+const PICK={counter:'استلام من الكافتيريا'};
 function viewOrder(el){
   const lines=Api.cart(),total=Api.cartTotal(),s=Api.settings();
   el.innerHTML='<section class="phero"><div class="phero__bg" style="background-image:url('+imgOf('hero')+')"></div>'+
@@ -514,20 +540,14 @@ function orderForm(lines,total,s){
       '<input class="input" name="emp" placeholder="مثال: 1024"><div class="err-msg">اكتب رقم الموظف</div></div></div>'+
     '<div class="field"><label>طريقة الاستلام <span class="req">*</span></label><div class="choices">'+
       '<label class="choice"><input type="radio" name="pick" value="counter" checked>'+ico('store')+
-        '<span class="choice__t"><b>استلام من الكافتيريا</b><span>الاستلام خلال وقت الغداء</span></span></label>'+
-      '<label class="choice"><input type="radio" name="pick" value="office">'+ico('truck')+
-        '<span class="choice__t"><b>توصيل للمكتب</b><span>يتم التوصيل داخل مبنى الإدارة</span></span></label></div></div>'+
+        '<span class="choice__t"><b>استلام من الكافتيريا</b><span>الاستلام خلال وقت الغداء من الكافتيريا</span></span></label></div></div>'+
     '<div class="field"><label>طريقة الدفع <span class="req">*</span></label><div class="choices">'+
-      '<label class="choice"><input type="radio" name="pay" value="instapay" checked>'+ico('wallet')+
-        '<span class="choice__t"><b>إنستا باي</b><span dir="ltr">'+esc(s.instapay)+'</span></span></label>'+
-      '<label class="choice"><input type="radio" name="pay" value="wallet">'+ico('phone')+
-        '<span class="choice__t"><b>محفظة إلكترونية</b><span dir="ltr">'+esc(s.wallet)+'</span></span></label>'+
-      '<label class="choice"><input type="radio" name="pay" value="cash">'+ico('wallet')+
-        '<span class="choice__t"><b>كاش عند الاستلام</b><span>الدفع عند استلام الطلب</span></span></label></div></div>'+
+      '<label class="choice"><input type="radio" name="pay" value="cash" checked>'+ico('wallet')+
+        '<span class="choice__t"><b>كاش عند الاستلام</b><span>الدفع نقداً عند استلام الطلب</span></span></label></div></div>'+
     '<div class="field"><label>ملاحظات (اختياري)</label><textarea class="input" name="notes" placeholder="أي تفاصيل إضافية عن الطلب"></textarea></div>'+
     '<button class="btn btn--blue btn--lg btn--block" type="submit">تأكيد الطلب</button></form>'+
     '<aside class="side" style="position:static">'+orderSummary(lines,total)+
-      '<div class="note">'+ico('info')+'<span>الأسعار بالجنيه المصري. الدفع الإلكتروني يُحسب على حساب الموظف، والكاش يُحصّل عند الاستلام.</span></div></aside></div>';
+      '<div class="note">'+ico('info')+'<span>الأسعار بالجنيه المصري. الدفع كاش عند استلام الطلب.</span></div></aside></div>';
 }
 function orderSummary(lines,total){
   return '<div class="panel"><div class="panel__head"><h3>'+ico('cart')+'ملخص الطلب</h3></div>'+
@@ -657,13 +677,13 @@ function viewContact(el){
 
 
 /* ---------- admin ---------- */
-let adminTab='orders', editing=null;
+let adminTab='orders', editing=null, ADMIN_CATS=[];
 function isAdmin(){return ADMIN;}
 function viewAdmin(el){
   if(!ADMIN){el.innerHTML=loginHTML();bindLogin();return;}
   const s=Api.settings();
   el.innerHTML='<div class="wrap"><div class="sec sec--tight">'+
-    '<div class="admin-bar"><div>'+ico('lock')+'<span>لوحة التحكم الإدارية</span></div>'+
+    '<div class="admin-bar"><div><img src="/logo.png" alt="" style="width:28px;height:28px;object-fit:contain"><span>لوحة التحكم الإدارية</span></div>'+
     '<div style="display:flex;gap:8px;align-items:center">'+
       '<a class="btn btn--sm" href="#/">عرض الموقع</a>'+
       '<button class="btn btn--sm" id="logoutBtn">'+ico('logout')+'خروج</button></div></div>'+
@@ -769,20 +789,40 @@ function adminItems(){
   '<div class="card"><h2 style="font-size:17px;margin-bottom:14px">'+(cur?'تعديل الصنف: '+esc(cur.name):'إضافة صنف جديد')+'</h2>'+
     '<form id="itemForm" class="form-grid">'+
       '<div class="field"><label>اسم الصنف <span class="req">*</span></label><input class="input" name="name" value="'+esc(cur?cur.name:'')+'" placeholder="مثال: سندوتش شاورما"></div>'+
-      '<div class="field"><label>التصنيف</label><select name="cat">'+CATS.map(c=>'<option value="'+c.id+'"'+(cur&&cur.cat===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></div>'+
+      '<div class="field"><label>القسم</label><select name="cat">'+(ADMIN_CATS.length?ADMIN_CATS:CATS).map(c=>'<option value="'+c.id+'"'+(cur&&cur.cat===c.id?' selected':'')+'>'+esc(c.name)+(c.active===false?' (مخفي)':'')+'</option>').join('')+'</select></div>'+
       '<div class="field"><label>السعر (ج.م) <span class="req">*</span></label><input class="input" name="price" type="number" min="0" step="1" value="'+(cur?cur.price:'')+'" placeholder="0"></div>'+
       '<div class="field"><label>ملصق (اختياري)</label><input class="input" name="tag" value="'+esc(cur?cur.tag||'':'')+'" placeholder="مثال: الأكثر طلباً"></div>'+
       '<div class="field full"><label>الوصف</label><input class="input" name="desc" value="'+esc(cur?cur.description||'':'')+'" placeholder="مكونات الصنف"></div>'+
-      '<div class="field full"><label>الصورة</label><div class="img-pick" id="imgPick">'+
+      '<div class="field full"><label>صورة الصنف</label>'+
+        '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'+
+          '<img id="imgPrev" src="'+esc(imgOf(cur?cur.img:'rice_chicken'))+'" alt="" style="width:96px;height:96px;border-radius:14px;object-fit:cover;border:1px solid var(--line,#e2e8f0);background:#fff">'+
+          '<div style="display:flex;flex-direction:column;gap:6px">'+
+            '<label class="btn btn--blue btn--sm" style="cursor:pointer;margin:0">'+ico('upload')+'ارفعي صورة من الموبايل'+
+              '<input type="file" id="imgFile" accept="image/*" style="display:none"></label>'+
+            '<span id="upHint" style="font-size:12px;color:var(--muted)">صورة من جهازك، أو اختاري واحدة من الجاهز تحت</span>'+
+          '</div>'+
+        '</div>'+
+        '<div class="img-pick" id="imgPick">'+
         imgs.map(k=>'<button type="button" data-img="'+k+'" class="'+(cur&&cur.img===k?'on':'')+'"><img src="/img/'+k+'.jpg" alt=""></button>').join('')+
       '</div><input type="hidden" name="img" value="'+esc(cur?cur.img:'rice_chicken')+'"></div>'+
       '<div class="full" style="display:flex;gap:10px"><button class="btn btn--blue" type="submit">'+(cur?'حفظ التعديلات':'إضافة الصنف')+'</button>'+
       (cur?'<button class="btn btn--ghost" type="button" id="cancelEdit">إلغاء</button>':'')+'</div>'+
     '</form></div>'+
-  '<div class="tbl-wrap"><table><thead><tr><th>الصورة</th><th>الصنف</th><th>التصنيف</th><th>السعر</th><th>ظاهر</th><th>إجراءات</th></tr></thead><tbody>'+
+  '<div class="card"><div class="panel__head"><h3>'+ico('list')+'الأقسام</h3></div>'+
+    '<p class="card__sub">إخفاء قسم بيخفيه من القائمة والصفحة الرئيسية، والأصناف اللي جواه تختفي معاه.</p>'+
+    (ADMIN_CATS.length?ADMIN_CATS:CATS).map(c=>{
+      const on=c.active!==false;
+      const n=(ADMIN_DATA.items||Api.items()).filter(i=>i.cat===c.id).length;
+      return '<div class="summary-line" style="align-items:center"><span><b style="color:var(--navy-800)">'+esc(c.name)+'</b>'+
+        ' <small style="color:var(--muted)">('+n+' صنف)</small></span>'+
+        '<span style="display:flex;gap:10px;align-items:center">'+
+        '<small style="color:var(--muted)">'+(on?'ظاهر':'مخفي')+'</small>'+
+        '<button class="switch'+(on?' on':'')+'" data-togglecat="'+c.id+'" aria-label="إظهار أو إخفاء القسم"></button></span></div>';
+    }).join('')+'</div>'+
+  '<div class="tbl-wrap"><table><thead><tr><th>الصورة</th><th>الصنف</th><th>القسم</th><th>السعر</th><th>ظاهر</th><th>إجراءات</th></tr></thead><tbody>'+
     items.map(i=>'<tr><td><img src="'+imgOf(i.img)+'" alt=""></td>'+
       '<td><b style="color:var(--navy-800)">'+esc(i.name)+'</b><div style="font-size:11.5px;color:var(--muted)">'+esc((i.description||'').slice(0,46))+'</div></td>'+
-      '<td>'+esc((CATS.find(c=>c.id===i.cat)||{}).name||'')+'</td>'+
+      '<td>'+esc(((ADMIN_CATS.length?ADMIN_CATS:CATS).find(c=>c.id===i.cat)||{}).name||'')+'</td>'+
       '<td><b>'+money(i.price)+'</b> ج.م</td>'+
       '<td><button class="switch'+(i.active?' on':'')+'" data-toggle="'+i.id+'" aria-label="تبديل الظهور"></button></td>'+
       '<td><div class="row-actions"><button class="mini-btn" data-edit="'+i.id+'" aria-label="تعديل">'+ico('edit')+'</button>'+
@@ -838,13 +878,12 @@ function adminMessages(){
 function adminSettings(){
   const s=Api.settings();
   const f=(n,l,v,type)=>'<div class="field"><label>'+l+'</label><input class="input" name="'+n+'" type="'+(type||'text')+'" value="'+esc(v||'')+'"></div>';
-  return '<div class="apanel__head"><div><h2>الإعدادات</h2><p>بيانات الكافتيريا ومواعيد العمل وبيانات الدفع</p></div></div>'+
+  return '<div class="apanel__head"><div><h2>الإعدادات</h2><p>بيانات الكافتيريا ومواعيد العمل</p></div></div>'+
   '<div class="card"><form id="setForm" class="form-grid">'+
     f('brandAr','اسم الجهة',s.brandAr)+f('brandEn','الاسم بالإنجليزي',s.brandEn)+
     f('hours','ساعات العمل',s.hours)+f('breakfast','وقت الفطار',s.breakfast)+
     f('lunch','وقت الغداء',s.lunch)+f('phone','الهاتف',s.phone)+
     f('email','البريد الإلكتروني',s.email)+f('address','العنوان',s.address)+
-    f('instapay','حساب إنستا باي',s.instapay)+f('wallet','رقم المحفظة الإلكترونية',s.wallet)+
     '<div class="full"><button class="btn btn--blue" type="submit">حفظ الإعدادات</button></div></form></div>'+
   '<div class="card"><div class="panel__head"><h3>'+ico('lock')+'تغيير كلمة المرور</h3></div>'+
     '<form id="passForm" class="form-grid">'+
@@ -861,7 +900,24 @@ function bindAdmin(){
   const ip=$('#imgPick');
   if(ip)ip.onclick=e=>{const b=e.target.closest('[data-img]');if(!b)return;
     $$('#imgPick button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-    $('#itemForm [name=img]').value=b.dataset.img;};
+    $('#itemForm [name=img]').value=b.dataset.img;
+    const pv=$('#imgPrev');if(pv)pv.src='/img/'+b.dataset.img+'.jpg';
+    const fi=$('#imgFile');if(fi)fi.value='';
+    const hn=$('#upHint');if(hn)hn.textContent='تم اختيار صورة جاهزة';};
+  const ifile=$('#imgFile');
+  if(ifile)ifile.onchange=async()=>{
+    const f=ifile.files&&ifile.files[0];if(!f)return;
+    const hn=$('#upHint'),pv=$('#imgPrev');
+    try{
+      if(hn)hn.textContent='جاري رفع الصورة...';
+      const dataUrl=await shrinkImage(f,1200,0.85);
+      const r=await Api.uploadImage(dataUrl);
+      $('#itemForm [name=img]').value=r.img;
+      if(pv)pv.src=r.img;
+      $$('#imgPick button').forEach(x=>x.classList.remove('on'));
+      if(hn)hn.textContent='تم رفع الصورة ✓';
+    }catch(err){if(hn)hn.textContent='تعذّر رفع الصورة، جرّبي تاني';toastErr(err.message||'تعذّر رفع الصورة');}
+  };
   const ifm=$('#itemForm');
   if(ifm)ifm.onsubmit=async e=>{e.preventDefault();
     const d=new FormData(ifm);
@@ -881,6 +937,13 @@ function bindAdmin(){
     if(!confirm('حذف الصنف نهائياً؟'))return;
     try{await Api.removeItem(b.dataset.del);await refreshAdmin();renderAdminPanel();toast('تم حذف الصنف');}
     catch(err){toastErr(err.message||'تعذّر الحذف');}});
+  $$('[data-togglecat]').forEach(b=>b.onclick=async()=>{
+    const c=(ADMIN_CATS.length?ADMIN_CATS:CATS).find(x=>x.id===b.dataset.togglecat)||{active:true};
+    const next=c.active===false;
+    b.disabled=true;
+    try{await Api.setCategoryActive(b.dataset.togglecat,next);await refreshAdmin();renderAdminPanel();
+      toast(next?'تم إظهار القسم':'تم إخفاء القسم');}
+    catch(err){toastErr(err.message||'تعذّر التحديث');b.disabled=false;}});
   $$('[data-toggle]').forEach(b=>b.onclick=async()=>{
     const it=(ADMIN_DATA.items||[]).find(i=>i.id===b.dataset.toggle);
     try{await Api.updateItem(b.dataset.toggle,{active:!it.active});await refreshAdmin();renderAdminPanel();
@@ -910,7 +973,7 @@ function bindAdmin(){
     catch(err){toastErr(err.message||'تعذّر الحذف');}});
   const sf=$('#setForm');
   if(sf)sf.onsubmit=async e=>{e.preventDefault();const d=new FormData(sf);const o={};
-    ['brandAr','brandEn','hours','breakfast','lunch','phone','email','address','instapay','wallet'].forEach(k=>o[k]=d.get(k));
+    ['brandAr','brandEn','hours','breakfast','lunch','phone','email','address'].forEach(k=>o[k]=d.get(k));
     try{await Api.saveSettings(o);renderShell();renderAdminPanel();toast('تم حفظ الإعدادات');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}};
   const pf=$('#passForm');

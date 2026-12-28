@@ -58,12 +58,21 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS admins (
   id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS images (
+  id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_votes_item ON votes(item_id);
 `);
+
+/* ---------- migrations ---------- */
+{
+  const cols = db.prepare('PRAGMA table_info(categories)').all().map(c => c.name);
+  if (!cols.includes('active')) db.exec('ALTER TABLE categories ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+}
 
 /* ---------- helpers ---------- */
 const setSetting = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));

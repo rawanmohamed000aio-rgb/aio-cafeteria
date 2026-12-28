@@ -13,7 +13,10 @@ const PORT = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '200kb' }));
+/* image uploads arrive as a base64 data URL, so that one route gets a bigger body limit */
+const jsonSmall = express.json({ limit: '200kb' });
+const jsonBig = express.json({ limit: '6mb' });
+app.use((req, res, next) => (req.path === '/api/admin/upload' ? jsonBig(req, res, next) : jsonSmall(req, res, next)));
 app.use(express.urlencoded({ extended: false }));
 
 /* ---------- sessions stored in SQLite ---------- */
@@ -67,8 +70,16 @@ const fail = (res, code, error) => res.status(code).json({ error });
 
 /* ---------- public data ---------- */
 function publicItems() {
-  return db.prepare('SELECT id,name,description,price,cat,img,active,tag FROM items WHERE active=1 ORDER BY sort,id').all()
+  return db.prepare(`SELECT id,name,description,price,cat,img,active,tag FROM items
+      WHERE active=1 AND cat IN (SELECT id FROM categories WHERE active=1) ORDER BY sort,id`).all()
     .map(r => ({ ...r, active: !!r.active }));
+}
+function publicCategories() {
+  return db.prepare('SELECT id,name,icon FROM categories WHERE active=1 ORDER BY sort').all();
+}
+function allCategories() {
+  return db.prepare('SELECT id,name,icon,active FROM categories ORDER BY sort').all()
+    .map(c => ({ ...c, active: !!c.active }));
 }
 function allItems() {
   return db.prepare('SELECT id,name,description,price,cat,img,active,tag FROM items ORDER BY sort,id').all()
@@ -104,7 +115,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, uptime: process.uptime
 app.get('/api/bootstrap', wrap((req, res) => {
   res.json({
     settings: getSettings(),
-    categories: db.prepare('SELECT id,name,icon FROM categories ORDER BY sort').all(),
+    categories: publicCategories(),
     items: publicItems(),
     weekly: weeklyRows(),
     today: todayRow(),
@@ -158,8 +169,8 @@ app.post('/api/orders', wrap((req, res) => {
   const b = req.body || {};
   const name = String(b.name || '').trim();
   const emp = String(b.emp || '').trim();
-  const pickup = ['counter', 'office'].includes(b.pickup) ? b.pickup : 'counter';
-  const payment = ['instapay', 'wallet', 'cash'].includes(b.payment) ? b.payment : 'cash';
+  const pickup = 'counter'; /* orders are collected at the cafeteria */
+  const payment = 'cash'; /* cash on delivery is the only payment method */
   const notes = String(b.notes || '').slice(0, 500);
   if (!name || !emp) return fail(res, 400, 'name and employee number are required');
   if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'cart is empty');
@@ -239,7 +250,7 @@ app.get('/api/admin/bootstrap', requireAdmin, wrap((req, res) => {
   res.json({
     settings: getSettings(),
     items: allItems(),
-    categories: db.prepare('SELECT id,name,icon FROM categories ORDER BY sort').all(),
+    categories: allCategories(),
     weekly: weeklyRows(),
     today: todayRow(),
     orders: ordersWithItems(),
@@ -288,10 +299,43 @@ app.put('/api/admin/items/:id', requireAdmin, wrap((req, res) => {
   res.json(allItems().find(i => i.id === req.params.id));
 }));
 
+app.put('/api/admin/categories/:id', requireAdmin, wrap((req, res) => {
+  const cur = db.prepare('SELECT * FROM categories WHERE id=?').get(req.params.id);
+  if (!cur) return fail(res, 404, 'category not found');
+  const b = req.body || {};
+  db.prepare('UPDATE categories SET name=?, active=? WHERE id=?').run(
+    b.name != null ? String(b.name).trim() : cur.name,
+    b.active != null ? (b.active ? 1 : 0) : cur.active,
+    req.params.id,
+  );
+  res.json(allCategories().find(c => c.id === req.params.id));
+}));
+
 app.delete('/api/admin/items/:id', requireAdmin, wrap((req, res) => {
   const r = db.prepare('DELETE FROM items WHERE id=?').run(req.params.id);
   if (!r.changes) return fail(res, 404, 'item not found');
   res.json({ ok: true });
+}));
+
+/* ---------- dish photos (stored in the database, served from /api/img/:id) ---------- */
+app.post('/api/admin/upload', requireAdmin, wrap((req, res) => {
+  const dataUrl = String((req.body && req.body.dataUrl) || '');
+  const m = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
+  if (!m) return fail(res, 400, 'unsupported image');
+  const bytes = Buffer.from(m[2].replace(/\s/g, ''), 'base64');
+  if (!bytes.length) return fail(res, 400, 'empty image');
+  if (bytes.length > 4 * 1024 * 1024) return fail(res, 400, 'image too large (4MB max)');
+  const id = crypto.randomUUID();
+  db.prepare('INSERT INTO images(id,mime,bytes,created_at) VALUES(?,?,?,?)').run(id, m[1].toLowerCase(), bytes, Date.now());
+  res.status(201).json({ img: '/api/img/' + id, bytes: bytes.length });
+}));
+
+app.get('/api/img/:id', wrap((req, res) => {
+  const row = db.prepare('SELECT mime,bytes FROM images WHERE id=?').get(String(req.params.id));
+  if (!row) return fail(res, 404, 'image not found');
+  res.setHeader('Content-Type', row.mime);
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.send(row.bytes);
 }));
 
 app.put('/api/admin/today', requireAdmin, wrap((req, res) => {
@@ -331,7 +375,7 @@ app.delete('/api/admin/orders/:id', requireAdmin, wrap((req, res) => {
 }));
 
 app.put('/api/admin/settings', requireAdmin, wrap((req, res) => {
-  const allowed = ['brandAr', 'brandEn', 'tagline', 'hours', 'breakfast', 'lunch', 'phone', 'email', 'address', 'instapay', 'wallet', 'siteUrl'];
+  const allowed = ['brandAr', 'brandEn', 'tagline', 'hours', 'breakfast', 'lunch', 'phone', 'email', 'address', 'siteUrl'];
   const b = req.body || {};
   for (const k of allowed) if (b[k] != null) setSetting(k, String(b[k]).slice(0, 300));
   res.json(getSettings());
@@ -344,6 +388,79 @@ app.post('/api/admin/password', requireAdmin, wrap((req, res) => {
   if (!next || String(next).length < 6) return fail(res, 400, 'new password must be at least 6 characters');
   db.prepare('UPDATE admins SET pass_hash=? WHERE id=?').run(bcrypt.hashSync(String(next), 10), row.id);
   res.json({ ok: true });
+}));
+
+/* ---------- restore a backup made by /api/admin/export ----------
+   A redeploy starts a fresh container, so this is how the JSON backup is put back. */
+app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
+  const b = req.body || {};
+  const skipSetting = new Set(['instapay', 'wallet', 'adminPass', 'adminUser']);
+  const counts = { settings: 0, items: 0, orders: 0, suggestions: 0, messages: 0 };
+  const tx = db.transaction(() => {
+    if (b.settings && typeof b.settings === 'object') {
+      for (const [k, v] of Object.entries(b.settings)) {
+        if (skipSetting.has(k)) continue;
+        setSetting(k, v); counts.settings++;
+      }
+    }
+    if (Array.isArray(b.categories)) {
+      const ins = db.prepare('INSERT INTO categories(id,name,icon,sort) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,icon=excluded.icon,sort=excluded.sort');
+      b.categories.forEach((c, i) => ins.run(String(c.id), String(c.name), String(c.icon || 'tray'), Number.isFinite(c.sort) ? c.sort : i));
+    }
+    if (Array.isArray(b.items)) {
+      const ins = db.prepare(`INSERT INTO items(id,name,description,price,cat,img,active,tag,sort) VALUES(?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,price=excluded.price,
+        cat=excluded.cat,img=excluded.img,active=excluded.active,tag=excluded.tag`);
+      b.items.forEach((it, i) => {
+        ins.run(String(it.id), String(it.name), String(it.description || ''), Number(it.price) || 0,
+          String(it.cat || 'meals'), String(it.img || ''), it.active === false ? 0 : 1, String(it.tag || ''),
+          Number.isFinite(it.sort) ? it.sort : i);
+        counts.items++;
+      });
+      /* a restore should match the backup exactly: drop items that are no longer in it */
+      const keep = b.items.map(it => String(it.id));
+      if (keep.length) {
+        db.prepare(`DELETE FROM items WHERE id NOT IN (${keep.map(() => '?').join(',')})`).run(...keep);
+      }
+    }
+    if (b.today && b.today.itemId) {
+      db.prepare('UPDATE today SET item_id=?,title=?,description=?,price=?,img=? WHERE id=1')
+        .run(String(b.today.itemId), String(b.today.title || ''), String(b.today.desc || ''),
+          Number(b.today.price) || 0, String(b.today.img || ''));
+    }
+    if (Array.isArray(b.weekly)) {
+      const up = db.prepare('UPDATE weekly SET main=?,item_id=?,img=?,sides=? WHERE idx=?');
+      b.weekly.forEach((d, i) => up.run(String(d.main || ''), d.itemId ? String(d.itemId) : null,
+        String(d.img || ''), JSON.stringify(Array.isArray(d.sides) ? d.sides : []), i));
+    }
+    if (b.poll && Array.isArray(b.poll.options)) {
+      const ins = db.prepare('INSERT OR IGNORE INTO poll_options(item_id,sort) VALUES(?,?)');
+      b.poll.options.forEach((o, i) => ins.run(String(o.item_id || o.itemId), i));
+    }
+    if (Array.isArray(b.orders)) {
+      const insO = db.prepare('INSERT OR IGNORE INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+      const insL = db.prepare('INSERT INTO order_items(order_id,item_id,name,price,qty,img) VALUES(?,?,?,?,?,?)');
+      for (const o of b.orders) {
+        const r = insO.run(String(o.id), String(o.no), String(o.name), String(o.emp), 'counter', 'cash',
+          String(o.notes || ''), Number(o.total) || 0, String(o.status || 'new'), String(o.stamp || ''), Number(o.ts) || Date.now());
+        if (r.changes) {
+          (o.items || []).forEach(l => insL.run(String(o.id), String(l.id || ''), String(l.name || ''),
+            Number(l.price) || 0, Number(l.qty) || 1, String(l.img || '')));
+          counts.orders++;
+        }
+      }
+    }
+    if (Array.isArray(b.suggestions)) {
+      const ins = db.prepare('INSERT OR IGNORE INTO suggestions(id,text,created_at) VALUES(?,?,?)');
+      b.suggestions.forEach(s2 => { ins.run(String(s2.id), String(s2.text), Number(s2.ts) || Date.now()); counts.suggestions++; });
+    }
+    if (Array.isArray(b.messages)) {
+      const ins = db.prepare('INSERT OR IGNORE INTO messages(id,name,phone,msg,created_at) VALUES(?,?,?,?,?)');
+      b.messages.forEach(m => { ins.run(String(m.id), String(m.name), String(m.phone || ''), String(m.msg), Number(m.ts) || Date.now()); counts.messages++; });
+    }
+  });
+  tx();
+  res.json({ ok: true, counts });
 }));
 
 app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
