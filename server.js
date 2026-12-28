@@ -479,10 +479,18 @@ app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
 }));
 
 /* ---------- static frontend ---------- */
-app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: isProd ? '1h' : 0 }));
+app.use(express.static(path.join(__dirname, 'public'), {
+  extensions: ['html'],
+  setHeaders(res, filePath) {
+    /* code must never be served stale after a deploy; images and fonts can cache */
+    if (/\.(?:html|js)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    else res.setHeader('Cache-Control', 'public, max-age=604800');
+  },
+}));
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   if (req.path.startsWith('/api/')) return fail(res, 404, 'not found');
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
