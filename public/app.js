@@ -89,6 +89,35 @@ const todayIdx=new Date().getDay(); /* 0=Sun */
 const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
 const nowStamp=()=>{const d=new Date();return d.toLocaleDateString('ar-EG',{day:'2-digit',month:'long'})+' - '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});};
 
+/* ---------- photos ---------- */
+function heroImg(){const s=(typeof Api!=='undefined'&&Api.settings)?Api.settings():{};return imgOf(s.heroImg||'hero');}
+function photoBox(id,cur,hint){
+  return '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+    '<img id="pv-'+id+'" src="'+esc(imgOf(cur||'hero'))+'" alt="" style="width:88px;height:88px;border-radius:14px;object-fit:cover;border:1px solid #e2e8f0;background:#fff">'+
+    '<div style="display:flex;flex-direction:column;gap:6px">'+
+      '<label class="btn btn--blue btn--sm" style="cursor:pointer;margin:0">'+ico('upload')+'ارفعي صورة من الموبايل'+
+        '<input type="file" accept="image/*" style="display:none" data-photo-input="'+id+'"></label>'+
+      '<span data-photo-hint="'+id+'" style="font-size:12px;color:var(--muted)">'+esc(hint||'من الموبايل أو الكمبيوتر')+'</span>'+
+    '</div></div>'+
+    '<input type="hidden" name="'+id+'" value="'+esc(cur||'')+'">';
+}
+function bindPhotoBoxes(root){
+  $$('[data-photo-input]',root).forEach(inp=>{
+    inp.onchange=async()=>{
+      const id=inp.dataset.photoInput,f=inp.files&&inp.files[0];if(!f)return;
+      const hint=$('[data-photo-hint="'+id+'"]',root),pv=$('#pv-'+id);
+      try{
+        if(hint)hint.textContent='جاري رفع الصورة...';
+        const dataUrl=await shrinkImage(f,1200,0.85);
+        const r=await Api.uploadImage(dataUrl);
+        const hidden=$('[name="'+id+'"]',root);if(hidden)hidden.value=r.img;
+        if(pv)pv.src=r.img;
+        if(hint)hint.textContent='تم رفع الصورة ✓';
+      }catch(err){if(hint)hint.textContent='تعذّر رفع الصورة، جرّبي تاني';toastErr(err.message||'تعذّر رفع الصورة');}
+    };
+  });
+}
+
 /* ---------- seed data ---------- */
 let CATS=[
  {id:'sandwiches',name:'السندوتشات',icon:'sand'},
@@ -304,7 +333,7 @@ window.addEventListener('hashchange',()=>{route();});
 function viewHome(el){
   const s=Api.settings(),t=Api.today(),w=Api.weekly();
   el.innerHTML=
-  '<section class="hero"><div class="hero__bg" style="background-image:url('+imgOf('hero')+')"></div>'+
+  '<section class="hero"><div class="hero__bg" style="background-image:url('+heroImg()+')"></div>'+
     '<div class="hero__in"><span class="hero__kicker">'+ico('heart')+' أهلاً وسهلاً في</span>'+
       '<h1>كافتيريا الشركة</h1>'+
       '<p class="hero__sub">أكل لذيذ .. طاقة أفضل</p>'+
@@ -363,7 +392,7 @@ let menuState={cat:'all',q:''};
 function viewMenu(el){
   const cats=CATS,items=Api.items().filter(i=>i.active);
   el.innerHTML=
-  '<section class="phero"><div class="phero__bg" style="background-image:url('+imgOf('hero')+')"></div>'+
+  '<section class="phero"><div class="phero__bg" style="background-image:url('+heroImg()+')"></div>'+
     '<div class="phero__in"><h1>قائمة الطعام</h1><p>أشهى الأطباق .. بنكهات مميزة</p></div></section>'+
   '<div class="wrap"><div class="menu-shell">'+
     '<div><div class="cats" id="cats">'+
@@ -487,7 +516,7 @@ function viewToday(el){
 function viewWeekly(el){
   const w=Api.weekly(),s=Api.settings();
   el.innerHTML=
-  '<section class="phero"><div class="phero__bg" style="background-image:url('+imgOf('hero')+')"></div>'+
+  '<section class="phero"><div class="phero__bg" style="background-image:url('+heroImg()+')"></div>'+
     '<div class="phero__in"><h1>الوجبات الأسبوعية</h1><p>وجبات متنوعة ومتكاملة كل يوم .. لتناسب ذوقك</p></div></section>'+
   '<div class="wrap"><div class="sec sec--tight">'+
     '<div class="week-bar"><div>'+ico('clock')+'<span>ساعات العمل</span> <b dir="ltr" style="font-weight:800;color:var(--navy-800)">'+esc(s.hours)+'</b></div>'+
@@ -519,7 +548,7 @@ const PAY={cash:'كاش عند الاستلام'};
 const PICK={counter:'استلام من الكافتيريا'};
 function viewOrder(el){
   const lines=Api.cart(),total=Api.cartTotal(),s=Api.settings();
-  el.innerHTML='<section class="phero"><div class="phero__bg" style="background-image:url('+imgOf('hero')+')"></div>'+
+  el.innerHTML='<section class="phero"><div class="phero__bg" style="background-image:url('+heroImg()+')"></div>'+
     '<div class="phero__in"><h1>تسجيل طلب</h1><p>اختار أصنافك، حدد طريقة الاستلام والدفع، وهيوصلك رقم الطلب فوراً</p></div></section>'+
     '<div class="wrap">'+(lastOrder?orderSuccess(lastOrder):orderForm(lines,total,s))+
     myOrders()+'</div>';
@@ -645,7 +674,7 @@ function viewPoll(el){
 /* ---------- contact ---------- */
 function viewContact(el){
   const s=Api.settings();
-  el.innerHTML='<section class="phero"><div class="phero__bg" style="background-image:url('+imgOf('hero')+')"></div>'+
+  el.innerHTML='<section class="phero"><div class="phero__bg" style="background-image:url('+heroImg()+')"></div>'+
     '<div class="phero__in"><h1>تواصل معنا</h1><p>إحنا هنا لأي استفسار أو اقتراح</p></div></section>'+
   '<div class="wrap"><div class="contact-grid">'+
     '<div class="card"><h2 style="font-size:18px">بيانات الكافتيريا</h2>'+
@@ -802,6 +831,7 @@ function adminItems(){
             '<span id="upHint" style="font-size:12px;color:var(--muted)">صورة من جهازك، أو اختاري واحدة من الجاهز تحت</span>'+
           '</div>'+
         '</div>'+
+        '<div style="font-size:12px;color:var(--muted);margin:2px 0 6px">أو اختاري صورة جاهزة:</div>'+
         '<div class="img-pick" id="imgPick">'+
         imgs.map(k=>'<button type="button" data-img="'+k+'" class="'+(cur&&cur.img===k?'on':'')+'"><img src="/img/'+k+'.jpg" alt=""></button>').join('')+
       '</div><input type="hidden" name="img" value="'+esc(cur?cur.img:'rice_chicken')+'"></div>'+
@@ -835,6 +865,7 @@ function adminToday(){
   '<div class="card"><form id="todayForm" class="form-grid">'+
     '<div class="field"><label>اختر الصنف</label><select name="itemId">'+items.map(i=>'<option value="'+i.id+'"'+(t.itemId===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('')+'</select></div>'+
     '<div class="field"><label>السعر المعروض (ج.م)</label><input class="input" name="price" type="number" min="0" value="'+t.price+'"></div>'+
+    '<div class="field full"><label>صورة الطبق</label>'+photoBox('img',t.img,'من الموبايل أو الكمبيوتر — بتظهر في الرئيسية وصفحة طبق اليوم')+'</div>'+
     '<div class="field full"><label>اسم الطبق على الصفحة</label><input class="input" name="title" value="'+esc(t.title||'')+'"></div>'+
     '<div class="field full"><label>وصف الطبق</label><textarea class="input" name="desc">'+esc(t.desc||'')+'</textarea></div>'+
     '<div class="full"><button class="btn btn--blue" type="submit">حفظ طبق اليوم</button></div></form></div>'+
@@ -851,6 +882,7 @@ function adminWeekly(){
       '<div class="form-grid"><div class="field"><label>اسم الوجبة</label><input class="input" name="main'+i+'" value="'+esc(d.main)+'"></div>'+
       '<div class="field"><label>الصنف المرتبط (للإضافة للسلة)</label><select name="item'+i+'">'+
         items.map(it=>'<option value="'+it.id+'"'+(d.itemId===it.id?' selected':'')+'>'+esc(it.name)+'</option>').join('')+'</select></div>'+
+      '<div class="field full"><label>صورة الوجبة</label>'+photoBox('img'+i,d.img,'صورة اليوم من جهازك')+'</div>'+
       '<div class="field full"><label>المكونات (افصل بينها بفاصلة)</label><input class="input" name="sides'+i+'" value="'+esc((d.sides||[]).join('، '))+'"></div></div></div>').join('')+
   '</div><button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ جدول الأسبوع</button></form></div>';
 }
@@ -884,6 +916,7 @@ function adminSettings(){
     f('hours','ساعات العمل',s.hours)+f('breakfast','وقت الفطار',s.breakfast)+
     f('lunch','وقت الغداء',s.lunch)+f('phone','الهاتف',s.phone)+
     f('email','البريد الإلكتروني',s.email)+f('address','العنوان',s.address)+
+    '<div class="field full"><label>صورة الغلاف (الخلفية)</label>'+photoBox('heroImg',s.heroImg,'الخلفية اللي في كل الصفحات')+'</div>'+
     '<div class="full"><button class="btn btn--blue" type="submit">حفظ الإعدادات</button></div></form></div>'+
   '<div class="card"><div class="panel__head"><h3>'+ico('lock')+'تغيير كلمة المرور</h3></div>'+
     '<form id="passForm" class="form-grid">'+
@@ -895,6 +928,7 @@ function adminSettings(){
     '<a class="btn btn--ghost btn--sm" href="/api/admin/export">'+ico('download')+'تنزيل نسخة JSON</a></div>';
 }
 function bindAdmin(){
+  bindPhotoBoxes($('#apanel'));
   const rl=$('#reloadAdmin');
   if(rl)rl.onclick=async()=>{try{await refreshAdmin();renderAdminPanel();toast('تم التحديث');}catch(e){toastErr('تعذّر التحديث');}};
   const ip=$('#imgPick');
@@ -951,7 +985,7 @@ function bindAdmin(){
     catch(err){toastErr(err.message||'تعذّر التحديث');}});
   const tf=$('#todayForm');
   if(tf)tf.onsubmit=async e=>{e.preventDefault();const d=new FormData(tf);
-    try{await Api.setToday({itemId:d.get('itemId'),title:d.get('title'),desc:d.get('desc'),price:Number(d.get('price'))||0});
+    try{await Api.setToday({itemId:d.get('itemId'),title:d.get('title'),desc:d.get('desc'),price:Number(d.get('price'))||0,img:d.get('img')||''});
       await refreshAdmin();renderAdminPanel();toast('تم حفظ طبق اليوم');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}};
   const wf=$('#weeklyForm');
@@ -960,7 +994,7 @@ function bindAdmin(){
     try{
       for(let i=0;i<days.length;i++){
         await Api.setWeekDay(i,{main:wf['main'+i].value.trim(),itemId:wf['item'+i].value,
-          sides:wf['sides'+i].value.split(/[،,]/).map(x=>x.trim()).filter(Boolean)});
+          img:wf['img'+i].value||'',sides:wf['sides'+i].value.split(/[،,]/).map(x=>x.trim()).filter(Boolean)});
       }
       await refreshAdmin();renderAdminPanel();toast('تم حفظ جدول الأسبوع');
     }catch(err){toastErr(err.message||'تعذّر الحفظ');}};
@@ -973,7 +1007,7 @@ function bindAdmin(){
     catch(err){toastErr(err.message||'تعذّر الحذف');}});
   const sf=$('#setForm');
   if(sf)sf.onsubmit=async e=>{e.preventDefault();const d=new FormData(sf);const o={};
-    ['brandAr','brandEn','hours','breakfast','lunch','phone','email','address'].forEach(k=>o[k]=d.get(k));
+    ['brandAr','brandEn','hours','breakfast','lunch','phone','email','address','heroImg'].forEach(k=>o[k]=d.get(k));
     try{await Api.saveSettings(o);renderShell();renderAdminPanel();toast('تم حفظ الإعدادات');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}};
   const pf=$('#passForm');
