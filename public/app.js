@@ -412,7 +412,7 @@ function slotCard(s,open){
     '<div class="dish__body"><div class="dish__name">'+esc(s.title)+'</div>'+
       (String(s.desc||'').trim()?'<div class="dish__desc">'+esc(s.desc)+'</div>':'')+
       '<div class="dish__foot">'+(s.price!=null?'<span class="price">'+money(s.price)+' <small>ج.م</small></span>':'<span></span>')+
-      (canOrder?'<button class="add add--wide'+(inCart?' on':'')+'" data-add="'+id+'">'+(inCart?ico('check'):ico('plus'))+'<span>أضف للسلة</span></button>':'')+
+      (canOrder?'<button class="add'+(inCart?' on':'')+'" data-add="'+id+'" aria-label="أضف للسلة">'+(inCart?ico('check'):ico('plus'))+'</button>':'')+
       '</div></div></article>';
 }
 function todaySlotsHTML(open){
@@ -938,6 +938,7 @@ function adminToday(){
       '<span style="display:flex;gap:8px;align-items:center;margin-inline-start:auto">'+
         '<small style="font-size:12px;color:var(--muted)">'+(filled?(on?'ظاهر في الموقع':'مخفي'):'فارغة — لن تظهر')+'</small>'+
         '<button type="button" class="switch'+(on?' on':'')+'" data-slotsave="'+idx+'" aria-label="إظهار أو إخفاء الخانة"></button>'+
+        (filled?'<button type="button" class="mini-btn danger" data-slotdel="'+idx+'" aria-label="حذف الصنف">'+ico('trash')+'</button>':'')+
       '</span></div>'+
       '<div class="form-grid">'+
         '<div class="field"><label>اسم الصنف</label><input class="input" name="s'+idx+'title" value="'+esc(s.title||'')+'" placeholder="مثال: عصير فراولة"></div>'+
@@ -949,7 +950,8 @@ function adminToday(){
       '</div></div>';};
   return '<div class="apanel__head"><div><h2>طبق اليوم</h2><p>أصناف اليوم التي تظهر في صفحة طبق اليوم</p></div></div>'+
   '<div class="card"><form id="slotsForm">'+
-    '<div class="panel__head"><h3>'+ico('utensils')+'أصناف اليوم — أربع خانات</h3></div>'+
+    '<div class="panel__head"><h3>'+ico('utensils')+'أصناف اليوم — أربع خانات</h3>'+
+      '<button type="button" class="btn btn--blue btn--sm" id="addSlotBtn">'+ico('plus')+'إضافة صنف</button></div>'+
     '<p class="card__sub">أضف في كل خانة صنفاً: الاسم، والقسم، والسعر، والصورة. الخانة التي تُترك فارغة لا تظهر في الموقع، ولكل خانة زر إظهار وإخفاء.</p>'+
     '<div class="days-edit">'+[1,2,3,4].map(slotBlock).join('')+'</div>'+
     '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف اليوم</button></form></div>';
@@ -1020,11 +1022,31 @@ function bindAdmin(){
       cat:(d.get('s'+idx+'cat')||'').toString()};};
   const slf=$('#slotsForm');
   if(slf)slf.onsubmit=async e=>{e.preventDefault();
-    const slots=[1,2,3,4].map(idx=>slotFormData(slf,idx));
+    const before=(Api.todaySlots()||[]);
+    const slots=[1,2,3,4].map(idx=>{const o=slotFormData(slf,idx);
+      const prev=before.find(x=>Number(x.idx)===idx)||{};
+      if(o.title&&!String(prev.title||'').trim())o.active=true; /* خانة كانت فاضية أو محذوفة واتكتب فيها صنف: تظهر */
+      return o;});
     const btn=slf.querySelector('button[type=submit]');btn.disabled=true;
     try{await Api.setTodaySlots({slots});await refreshAdmin();renderAdminPanel();toast('تم حفظ أصناف اليوم');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}
     finally{btn.disabled=false;}};
+  $$('[data-slotdel]').forEach(b=>b.onclick=async()=>{
+    const idx=b.dataset.slotdel;
+    if(!confirm('هل تريد حذف هذا الصنف من صفحة طبق اليوم؟'))return;
+    b.disabled=true;
+    try{await Api.setTodaySlots({slots:[{idx:Number(idx),title:'',desc:'',price:null,img:'',cat:'',active:false}]});
+      await refreshAdmin();renderAdminPanel();toast('تم حذف الصنف من صفحة طبق اليوم');}
+    catch(err){toastErr(err.message||'تعذّر الحذف');b.disabled=false;}});
+  const addSlotBtn=$('#addSlotBtn');
+  if(addSlotBtn)addSlotBtn.onclick=()=>{
+    const slots=Api.todaySlots()||[];
+    const empty=[1,2,3,4].find(i=>{const s2=slots.find(x=>Number(x.idx)===i);return !s2||!String(s2.title||'').trim();});
+    if(!empty){toast('الخانات الأربعة مليانة — احذف صنفاً أولاً لإضافة صنف جديد');return;}
+    const inp=document.querySelector('[name=s'+empty+'title]');
+    if(inp){inp.scrollIntoView({block:'center'});inp.focus();}
+    toast('اكتب اسم الصنف في الخانة '+empty+' ثم اضغط حفظ أصناف اليوم');
+  };
   $$('[data-slotsave]').forEach(b=>b.onclick=async()=>{
     const slf2=$('#slotsForm');if(!slf2)return;
     const idx=b.dataset.slotsave;
