@@ -126,9 +126,12 @@ function seed() {
   const hasAdmin = db.prepare('SELECT COUNT(*) c FROM admins').get().c > 0;
   if (!hasAdmin) {
     const user = process.env.ADMIN_USER || 'admin';
-    const pass = process.env.ADMIN_PASS || 'admin123';
+    /* no default password: set ADMIN_PASS, or a random one is made and printed once */
+    const generated = !process.env.ADMIN_PASS;
+    const pass = process.env.ADMIN_PASS || require('crypto').randomBytes(12).toString('base64url');
     db.prepare('INSERT INTO admins(username,pass_hash) VALUES(?,?)').run(user, bcrypt.hashSync(pass, 10));
     console.log('[db] admin created:', user);
+    if (generated) console.log('[db] no ADMIN_PASS was set — a random password was generated and printed once below. Save it now:', pass);
   }
 }
 seed();

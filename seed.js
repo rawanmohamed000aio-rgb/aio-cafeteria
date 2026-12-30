@@ -64,7 +64,7 @@ const SEED={
   instapay:'cafeteria@instapay',wallet:'0100 000 0000',
   todaySlots:'{"main":true,"sandwiches":true,"desserts":true,"drinks":true}',
   siteUrl:'https://cafeteria.aio-egypt.com',
-  adminUser:'admin',adminPass:'admin123'
+  adminUser:'admin',adminPass:''
  },
  items:SEED_ITEMS,
  weekly:SEED_WEEKLY,
