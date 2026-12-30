@@ -136,4 +136,20 @@ function seed() {
 }
 seed();
 
+/* ADMIN_PASS, when set, is the source of truth for the admin password:
+   every boot makes sure the stored hash matches it, so a redeploy can never
+   leave the panel on a password nobody knows. */
+if (process.env.ADMIN_PASS) {
+  const user = process.env.ADMIN_USER || 'admin';
+  const pass = process.env.ADMIN_PASS;
+  const row = db.prepare('SELECT * FROM admins WHERE username=?').get(user);
+  if (!row) {
+    db.prepare('INSERT INTO admins(username,pass_hash) VALUES(?,?)').run(user, bcrypt.hashSync(pass, 10));
+    console.log('[db] admin created from ADMIN_PASS:', user);
+  } else if (!bcrypt.compareSync(pass, row.pass_hash)) {
+    db.prepare('UPDATE admins SET pass_hash=? WHERE id=?').run(bcrypt.hashSync(pass, 10), row.id);
+    console.log('[db] admin password synced from ADMIN_PASS:', user);
+  }
+}
+
 module.exports = { db, getSettings, setSetting };
