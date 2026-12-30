@@ -586,3 +586,100 @@ td img{width:42px;height:42px;border-radius:9px;object-fit:cover}
   .wday__sides li{font-size:11px}
   .phero__in{padding:34px 18px}
 }
+
+/* ---------- photos: only what she uploads ---------- */
+.ph{display:grid;place-items:center;background:linear-gradient(160deg,#eef4fb,#dfeaf6);color:#9fb9d2;
+  border-radius:inherit;overflow:hidden;position:relative}
+.ph svg{width:34%;height:34%;max-width:42px;max-height:42px;min-width:18px;min-height:18px}
+.ph img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.ph--sm{width:46px;height:46px;flex:0 0 auto;border-radius:10px}
+.ph--md{width:180px;height:135px;border-radius:14px}
+.ph--tall{aspect-ratio:4/3;width:100%;border-radius:var(--r-xl);box-shadow:var(--sh-1)}
+.pv{width:88px;height:88px;border-radius:14px;border:1px solid var(--line);flex:0 0 auto}
+.dish__img .ph{position:absolute;inset:0;border-radius:0}
+.wday__img .ph{width:100%;height:100%}
+.day-edit__head .ph{width:38px;height:38px;border-radius:9px}
+
+/* ---------- menu notice ---------- */
+.order-note{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--blue-50);
+  border:1px solid var(--blue-100);border-radius:var(--r);padding:12px 16px;margin-bottom:18px;
+  font-size:13px;color:var(--navy-700);font-weight:600}
+.order-note svg{width:19px;height:19px;color:var(--blue-600);flex:0 0 auto}
+.order-note span{flex:1;min-width:180px}
+
+/* ---------- today slots ---------- */
+.slot{margin-bottom:30px}
+.slot__head{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.slot__head h3{font-size:19px}
+.slot__head svg{width:22px;height:22px;color:var(--blue-700)}
+.slot__line{flex:1;height:1px;background:var(--line)}
+.slot__n{font-size:12px;font-weight:800;color:var(--muted);background:var(--blue-50);border-radius:999px;padding:2px 10px}
+.slot__empty{display:flex;align-items:center;gap:10px;background:#fff;border:1px dashed var(--line);
+  border-radius:var(--r);padding:14px 16px;color:var(--muted);font-size:13px}
+.slot__empty svg{width:18px;height:18px;color:var(--blue-300);flex:0 0 auto}
+
+/* ---------- booking closed ---------- */
+.closed-banner{display:flex;gap:12px;align-items:flex-start;background:#fdf3e3;border:1px solid #f0dca8;
+  color:#7a5a12;border-radius:var(--r);padding:14px 16px;margin-top:20px}
+.closed-banner svg{width:22px;height:22px;flex:0 0 auto;color:#c9761a}
+.closed-banner b{display:block;font-size:14px;color:#7a5a12}
+.closed-banner span{font-size:12.5px;line-height:1.7}
+.closed-note{display:flex;gap:8px;align-items:flex-start;background:#fdf3e3;border-radius:10px;
+  padding:10px 12px;color:#7a5a12;font-size:12px;font-weight:700;margin-top:10px}
+.closed-note svg{width:16px;height:16px;flex:0 0 auto}
+
+/* ---------- table picker ---------- */
+.hint-line{font-size:12.5px;color:var(--muted);margin:-2px 0 10px;font-weight:600}
+.tgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.tcell{position:relative;border:1.5px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center;
+  cursor:pointer;background:#fff;transition:.15s;display:flex;flex-direction:column;gap:1px;align-items:center}
+.tcell input{position:absolute;opacity:0;pointer-events:none}
+.tcell__no{font-weight:800;font-size:15px;color:var(--navy-800);line-height:1.2}
+.tcell__st{font-size:9.5px;font-weight:700;color:var(--ok)}
+.tcell:hover{border-color:var(--blue-300);background:var(--blue-50)}
+.tcell:has(input:checked){border-color:var(--blue-600);background:var(--blue-50);box-shadow:0 0 0 3px rgba(33,112,192,.12)}
+.tcell.taken{cursor:not-allowed;background:#f7f9fb;border-color:#eef2f6}
+.tcell.taken .tcell__no{color:#b3c0cd}
+.tcell.taken .tcell__st{color:var(--err)}
+
+/* ---------- side notes ---------- */
+.side-list{display:flex;flex-direction:column;gap:10px}
+.side-list li{display:flex;gap:9px;font-size:12.5px;color:#476381;line-height:1.7}
+.side-list svg{width:17px;height:17px;color:var(--blue-600);flex:0 0 auto;margin-top:3px}
+
+@media (max-width:860px){
+  .tgrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .tcell{padding:7px 2px}
+  .tcell__no{font-size:13px}
+  .tcell__st{font-size:8.5px}
+}
+@media (max-width:520px){
+  .tgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* ---------- phone: the full menu is visible, not hidden behind the icons ---------- */
+@media (max-width:860px){
+  .top__in{flex-wrap:wrap;height:auto;padding:8px 14px 0;row-gap:4px;gap:10px}
+  .brand{flex:0 1 auto;min-width:0}
+  .top__tools{margin-inline-start:auto}
+  .nav{display:flex;order:3;width:100%;margin:0;gap:5px;flex-wrap:wrap;
+    padding:2px 0 9px}
+  .nav a{flex:0 0 auto;padding:7px 11px;font-size:13px;font-weight:700;color:var(--navy-700);
+    background:var(--blue-50);border:1px solid var(--line);border-radius:999px}
+  .nav a.on{background:var(--navy-700);color:#fff;border-color:var(--navy-700);font-weight:800}
+  .nav a.on::after{display:none}
+  .burger{display:none}
+}
+@media (max-width:520px){
+  .nav a{font-size:12.5px;padding:6px 10px}
+}
+
+/* ---------- per-dish totals in the admin ---------- */
+.tot-list{display:flex;flex-direction:column}
+.tot-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;
+  border-bottom:1px dashed var(--line-soft);font-size:13px}
+.tot-row:last-child{border:0}
+.tot-name{flex:1 1 45%;min-width:140px;font-weight:800;color:var(--navy-800)}
+.tot-nums{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.tot-nums b{color:var(--navy-800);font-size:14px}
+.tot-money{font-weight:700;color:var(--blue-700);font-size:12.5px;white-space:nowrap}

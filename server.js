@@ -16,7 +16,12 @@ app.set('trust proxy', 1);
 /* image uploads arrive as a base64 data URL, so that one route gets a bigger body limit */
 const jsonSmall = express.json({ limit: '200kb' });
 const jsonBig = express.json({ limit: '6mb' });
-app.use((req, res, next) => (req.path === '/api/admin/upload' ? jsonBig(req, res, next) : jsonSmall(req, res, next)));
+const jsonHuge = express.json({ limit: '60mb' }); /* a full backup, photos included */
+app.use((req, res, next) => {
+  if (req.path === '/api/admin/import') return jsonHuge(req, res, next);
+  if (req.path === '/api/admin/upload') return jsonBig(req, res, next);
+  return jsonSmall(req, res, next);
+});
 app.use(express.urlencoded({ extended: false }));
 
 /* ---------- sessions stored in SQLite ---------- */
@@ -67,6 +72,39 @@ app.use((req, res, next) => {
 
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const fail = (res, code, error) => res.status(code).json({ error });
+
+/* ---------- the cafeteria day (Africa/Cairo) ----------
+   Ordering for the day stops at 08:30 in the morning. Table bookings belong to
+   one day: a table taken today is free again tomorrow. */
+const TZ = 'Africa/Cairo';
+const CUTOFF = process.env.ORDER_CUTOFF || '08:30';
+const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const HM_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+const cairoDay = (ms) => DAY_FMT.format(new Date(ms == null ? Date.now() : ms));
+const cairoHM = (ms) => HM_FMT.format(new Date(ms == null ? Date.now() : ms));
+const orderOpen = (ms) => cairoHM(ms) < CUTOFF;
+const TABLES = 50;
+const SEATS = 4;
+
+function todayTableMap(day) {
+  const rows = db.prepare("SELECT no,name,emp,table_no,created_at,status FROM orders WHERE table_no IS NOT NULL AND status<>'cancel'").all();
+  const map = new Map();
+  for (const r of rows) {
+    if (cairoDay(r.created_at) !== day) continue;
+    map.set(Number(r.table_no), { no: r.no, name: r.name, emp: r.emp, status: r.status });
+  }
+  return map;
+}
+function tablesData() {
+  const day = cairoDay();
+  const booked = todayTableMap(day);
+  const tables = [];
+  for (let n = 1; n <= TABLES; n++) {
+    const o = booked.get(n);
+    tables.push({ no: n, seats: SEATS, booked: !!o, order: o ? { no: o.no, name: o.name, status: o.status } : null });
+  }
+  return { tables, day, cutoff: CUTOFF, open: orderOpen(), now: cairoHM(), booked: booked.size, total: TABLES };
+}
 
 /* ---------- public data ---------- */
 function publicItems() {
@@ -119,6 +157,7 @@ app.get('/api/bootstrap', wrap((req, res) => {
     items: publicItems(),
     weekly: weeklyRows(),
     today: todayRow(),
+    tables: tablesData(),
     poll: pollData(req.voter),
     serverTime: Date.now(),
   });
@@ -170,10 +209,15 @@ app.post('/api/orders', wrap((req, res) => {
   const name = String(b.name || '').trim();
   const emp = String(b.emp || '').trim();
   const pickup = 'counter'; /* orders are collected at the cafeteria */
-  const payment = 'cash'; /* cash on delivery is the only payment method */
+  const payment = 'cash'; /* cash is the only way to pay */
   const notes = String(b.notes || '').slice(0, 500);
-  if (!name || !emp) return fail(res, 400, 'name and employee number are required');
-  if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'cart is empty');
+  const tableNo = parseInt(b.table, 10);
+  if (!name || !emp) return fail(res, 400, 'الاسم ورقم الموظف مطلوبين');
+  if (!Number.isInteger(tableNo) || tableNo < 1 || tableNo > TABLES) return fail(res, 400, 'اختار رقم التربيزة من ١ إلى ' + TABLES);
+  if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'السلة فاضية');
+  if (!orderOpen()) return fail(res, 403, 'الحجز اتقفل النهاردة — الحجز والدفع نقداً لحد ' + CUTOFF + ' صباحاً');
+  const day = cairoDay();
+  if (todayTableMap(day).has(tableNo)) return fail(res, 409, 'التربيزة رقم ' + tableNo + ' محجوزة النهاردة — اختار تربيزة تانية');
 
   const getItem = db.prepare('SELECT * FROM items WHERE id=? AND active=1');
   const lines = [];
@@ -188,15 +232,19 @@ app.post('/api/orders', wrap((req, res) => {
   const create = db.transaction(() => {
     const id = 'ord-' + crypto.randomUUID();
     const no = nextOrderNo();
-    db.prepare('INSERT INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, no, name, emp, pickup, payment, notes, total, 'new', stampNow(), Date.now());
+    const stamp = stampNow();
+    db.prepare('INSERT INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at,table_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, no, name, emp, pickup, payment, notes, total, 'new', stamp, Date.now(), tableNo);
     const ins = db.prepare('INSERT INTO order_items(order_id,item_id,name,price,qty,img) VALUES(?,?,?,?,?,?)');
     lines.forEach(l => ins.run(id, l.id, l.name, l.price, l.qty, l.img));
-    return { id, no };
+    return { id, no, stamp };
   });
-  const { id, no } = create();
-  res.status(201).json({ id, no, total, items: lines, name, emp, pickup, payment, status: 'new', stamp: stampNow() });
+  const { id, no, stamp } = create();
+  res.status(201).json({ id, no, total, items: lines, name, emp, pickup, payment, tableNo, status: 'new', stamp });
 }));
+
+/* ---------- tables (public read) ---------- */
+app.get('/api/tables', wrap((req, res) => res.json(tablesData())));
 
 /* ---------- poll (public write) ---------- */
 app.post('/api/poll/vote', wrap((req, res) => {
@@ -237,23 +285,38 @@ function ordersWithItems(where, params) {
   return rows.map(o => ({
     id: o.id, no: o.no, name: o.name, emp: o.emp, pickup: o.pickup, payment: o.payment,
     notes: o.notes, total: o.total, status: o.status, stamp: o.stamp, ts: o.created_at,
+    tableNo: o.table_no == null ? null : Number(o.table_no),
     items: getLines.all(o.id),
   }));
 }
 
+function dishTotals(list) {
+  const m = new Map();
+  for (const o of list) {
+    if (o.status === 'cancel') continue;
+    for (const l of o.items || []) {
+      const cur = m.get(l.name) || { name: l.name, qty: 0, revenue: 0 };
+      cur.qty += Number(l.qty) || 0;
+      cur.revenue += (Number(l.price) || 0) * (Number(l.qty) || 0);
+      m.set(l.name, cur);
+    }
+  }
+  return [...m.values()].sort((a, b) => b.qty - a.qty);
+}
+
 app.get('/api/admin/bootstrap', requireAdmin, wrap((req, res) => {
-  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
-  const todayOrders = db.prepare('SELECT COUNT(*) c, COALESCE(SUM(total),0) s FROM orders WHERE created_at>=? AND status<>\'cancel\'').get(startOfDay.getTime());
-  const top = db.prepare(`SELECT oi.name, SUM(oi.qty) qty, SUM(oi.qty*oi.price) revenue
-      FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status<>'cancel'
-      GROUP BY oi.name ORDER BY qty DESC LIMIT 8`).all();
+  const orders = ordersWithItems();
+  const day = cairoDay();
+  const todays = orders.filter(o => o.status !== 'cancel' && cairoDay(o.ts) === day);
+  const top = dishTotals(orders).slice(0, 8);
   res.json({
     settings: getSettings(),
     items: allItems(),
     categories: allCategories(),
     weekly: weeklyRows(),
     today: todayRow(),
-    orders: ordersWithItems(),
+    tables: tablesData(),
+    orders,
     poll: pollData(req.voter),
     messages: db.prepare('SELECT id,name,phone,msg,created_at AS ts FROM messages ORDER BY created_at DESC LIMIT 50').all(),
     suggestions: db.prepare('SELECT id,text,created_at AS ts FROM suggestions ORDER BY created_at DESC LIMIT 100').all(),
@@ -262,12 +325,30 @@ app.get('/api/admin/bootstrap', requireAdmin, wrap((req, res) => {
       items: db.prepare('SELECT COUNT(*) c FROM items').get().c,
       activeItems: db.prepare('SELECT COUNT(*) c FROM items WHERE active=1').get().c,
       revenue: db.prepare("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status<>'cancel'").get().s,
-      todayCount: todayOrders.c, todayTotal: todayOrders.s,
+      todayCount: todays.length,
+      todayTotal: todays.reduce((sum, o) => sum + (Number(o.total) || 0), 0),
       votes: db.prepare('SELECT COUNT(*) c FROM votes').get().c,
       messages: db.prepare('SELECT COUNT(*) c FROM messages').get().c,
     },
     top,
+    dishTotals: dishTotals(orders),
+    todayDishTotals: dishTotals(todays),
+    day,
   });
+}));
+
+/* which «طبق اليوم» slots show on the site */
+const SLOTS = ['main', 'sandwiches', 'desserts', 'drinks'];
+app.put('/api/admin/today-slots', requireAdmin, wrap((req, res) => {
+  const b = req.body || {};
+  let cur = {};
+  try { cur = JSON.parse(getSettings().todaySlots || '{}'); } catch (e) { cur = {}; }
+  for (const k of SLOTS) {
+    if (typeof b[k] === 'boolean') cur[k] = b[k];
+    else if (cur[k] == null) cur[k] = true;
+  }
+  setSetting('todaySlots', JSON.stringify(cur));
+  res.json(cur);
 }));
 
 app.post('/api/admin/items', requireAdmin, wrap((req, res) => {
@@ -405,8 +486,8 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
       }
     }
     if (Array.isArray(b.categories)) {
-      const ins = db.prepare('INSERT INTO categories(id,name,icon,sort) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,icon=excluded.icon,sort=excluded.sort');
-      b.categories.forEach((c, i) => ins.run(String(c.id), String(c.name), String(c.icon || 'tray'), Number.isFinite(c.sort) ? c.sort : i));
+      const ins = db.prepare('INSERT INTO categories(id,name,icon,sort,active) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,icon=excluded.icon,sort=excluded.sort,active=excluded.active');
+      b.categories.forEach((c, i) => ins.run(String(c.id), String(c.name), String(c.icon || 'tray'), Number.isFinite(c.sort) ? c.sort : i, c.active === false || c.active === 0 ? 0 : 1));
     }
     if (Array.isArray(b.items)) {
       const ins = db.prepare(`INSERT INTO items(id,name,description,price,cat,img,active,tag,sort) VALUES(?,?,?,?,?,?,?,?,?)
@@ -439,11 +520,12 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
       b.poll.options.forEach((o, i) => ins.run(String(o.item_id || o.itemId), i));
     }
     if (Array.isArray(b.orders)) {
-      const insO = db.prepare('INSERT OR IGNORE INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+      const insO = db.prepare('INSERT OR IGNORE INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at,table_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
       const insL = db.prepare('INSERT INTO order_items(order_id,item_id,name,price,qty,img) VALUES(?,?,?,?,?,?)');
       for (const o of b.orders) {
         const r = insO.run(String(o.id), String(o.no), String(o.name), String(o.emp), 'counter', 'cash',
-          String(o.notes || ''), Number(o.total) || 0, String(o.status || 'new'), String(o.stamp || ''), Number(o.ts) || Date.now());
+          String(o.notes || ''), Number(o.total) || 0, String(o.status || 'new'), String(o.stamp || ''), Number(o.ts) || Date.now(),
+          Number.isInteger(o.tableNo) ? o.tableNo : (Number.isFinite(Number(o.table_no)) && o.table_no != null ? Number(o.table_no) : null));
         if (r.changes) {
           (o.items || []).forEach(l => insL.run(String(o.id), String(l.id || ''), String(l.name || ''),
             Number(l.price) || 0, Number(l.qty) || 1, String(l.img || '')));
@@ -459,6 +541,18 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
       const ins = db.prepare('INSERT OR IGNORE INTO messages(id,name,phone,msg,created_at) VALUES(?,?,?,?,?)');
       b.messages.forEach(m => { ins.run(String(m.id), String(m.name), String(m.phone || ''), String(m.msg), Number(m.ts) || Date.now()); counts.messages++; });
     }
+    /* uploaded dish photos live in the database, so the backup carries them too */
+    if (Array.isArray(b.images)) {
+      const ins = db.prepare('INSERT OR IGNORE INTO images(id,mime,bytes,created_at) VALUES(?,?,?,?)');
+      counts.images = 0;
+      b.images.forEach(im => {
+        if (!im || !im.id || !im.data) return;
+        const buf = Buffer.from(String(im.data), 'base64');
+        if (!buf.length) return;
+        const r = ins.run(String(im.id), String(im.mime || 'image/jpeg'), buf, Number(im.created_at) || Date.now());
+        if (r.changes) counts.images++;
+      });
+    }
   });
   tx();
   res.json({ ok: true, counts });
@@ -467,6 +561,7 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
 app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="aio-cafeteria-export.json"');
   res.json({
+    exportedAt: new Date().toISOString(),
     settings: getSettings(),
     categories: db.prepare('SELECT * FROM categories ORDER BY sort').all(),
     items: allItems(),
@@ -476,6 +571,8 @@ app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
     poll: pollData(req.voter),
     suggestions: db.prepare('SELECT * FROM suggestions ORDER BY created_at DESC').all(),
     messages: db.prepare('SELECT * FROM messages ORDER BY created_at DESC').all(),
+    images: db.prepare('SELECT id,mime,bytes,created_at FROM images ORDER BY created_at').all()
+      .map(r => ({ id: r.id, mime: r.mime, created_at: r.created_at, data: Buffer.from(r.bytes).toString('base64') })),
   });
 }));
 

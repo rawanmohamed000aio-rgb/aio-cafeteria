@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS weekly (
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY, no TEXT NOT NULL UNIQUE, name TEXT NOT NULL, emp TEXT NOT NULL,
   pickup TEXT NOT NULL, payment TEXT NOT NULL, notes TEXT DEFAULT '', total REAL NOT NULL DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'new', stamp TEXT DEFAULT '', created_at INTEGER NOT NULL
+  status TEXT NOT NULL DEFAULT 'new', stamp TEXT DEFAULT '', created_at INTEGER NOT NULL,
+  table_no INTEGER
 );
 CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -72,6 +73,17 @@ CREATE INDEX IF NOT EXISTS idx_votes_item ON votes(item_id);
 {
   const cols = db.prepare('PRAGMA table_info(categories)').all().map(c => c.name);
   if (!cols.includes('active')) db.exec('ALTER TABLE categories ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+}
+{
+  /* table booking for the daily orders */
+  const cols = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name);
+  if (!cols.includes('table_no')) db.exec('ALTER TABLE orders ADD COLUMN table_no INTEGER');
+}
+{
+  /* which of the four «طبق اليوم» slots are shown on the site */
+  const has = db.prepare("SELECT COUNT(*) c FROM settings WHERE key='todaySlots'").get().c;
+  if (!has) db.prepare("INSERT INTO settings(key,value) VALUES('todaySlots',?)")
+    .run('{"main":true,"sandwiches":true,"desserts":true,"drinks":true}');
 }
 
 /* ---------- helpers ---------- */
