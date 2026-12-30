@@ -404,7 +404,7 @@ function viewHome(el){
 function orderOpen(){return !!Api.tables().open;}
 function todaySlotList(){return (Api.todaySlots()||[]).filter(s=>String(s.title||'').trim()&&s.active!==false);}
 function slotCard(s,open){
-  const id='slot-'+s.idx,inCart=Api.cart().find(c=>c.id===id),canOrder=open&&s.price!=null;
+  const id='slot-'+s.idx,inCart=Api.cart().find(c=>c.id===id),canOrder=s.price!=null;
   const catName=((typeof CATS!=='undefined'?CATS:[])||[]).find(c=>c.id===s.cat);
   return '<article class="dish">'+
     '<div class="dish__img">'+picOr(s.img,s.title)+
@@ -412,7 +412,7 @@ function slotCard(s,open){
     '<div class="dish__body"><div class="dish__name">'+esc(s.title)+'</div>'+
       (String(s.desc||'').trim()?'<div class="dish__desc">'+esc(s.desc)+'</div>':'')+
       '<div class="dish__foot">'+(s.price!=null?'<span class="price">'+money(s.price)+' <small>ج.م</small></span>':'<span></span>')+
-      (canOrder?'<button class="add'+(inCart?' on':'')+'" data-add="'+id+'" aria-label="أضف '+esc(s.title)+'">'+(inCart?ico('check'):ico('plus'))+'</button>':'')+
+      (canOrder?'<button class="add add--wide'+(inCart?' on':'')+'" data-add="'+id+'">'+(inCart?ico('check'):ico('plus'))+'<span>أضف للسلة</span></button>':'')+
       '</div></div></article>';
 }
 function todaySlotsHTML(open){
@@ -483,8 +483,10 @@ function cartPanelInner(){
   return '<div class="panel__head"><h3>'+ico('cart')+'سلة الطلب</h3><span style="font-size:12px;color:var(--muted)">'+Api.cartCount()+' صنف</span></div>'+
     lines.map(l=>'<div class="cart-line">'+(hasImg(l.img)?'<img src="'+esc(imgOf(l.img))+'" alt="">':phBox('ph--sm'))+
       '<div class="cart-line__t"><b>'+esc(l.name)+'</b><span>'+money(l.price)+' ج.م</span></div>'+
-      '<div class="qty"><button data-qty="-" data-id="'+l.id+'">−</button><span>'+l.qty+'</span><button data-qty="+" data-id="'+l.id+'">+</button></div></div>').join('')+
+      '<div class="qty"><button data-qty="-" data-id="'+l.id+'" aria-label="تقليل الكمية">−</button><span>'+l.qty+'</span><button data-qty="+" data-id="'+l.id+'" aria-label="زيادة الكمية">+</button>'+
+      '<button class="qty__del" data-remove="'+l.id+'" aria-label="حذف الصنف">'+ico('trash')+'</button></div></div>').join('')+
     '<div class="cart-total"><span>الإجمالي</span><span>'+money(Api.cartTotal())+' ج.م</span></div>'+
+    '<button class="cart-clear" data-clear>'+ico('trash')+'<span>تفريغ السلة</span></button>'+
     (open?'<a class="btn btn--block" href="#/order">إتمام الطلب والحجز</a>'
          :'<div class="closed-note">'+ico('clock')+'<span>انتهى وقت الحجز لهذا اليوم — الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً</span></div>');
 }
@@ -504,6 +506,13 @@ function renderCartSheet(){
 }
 function bindSide(){
   $$('[data-add]').forEach(b=>{b.onclick=()=>addToCart(b.dataset.add,b);});
+  $$('[data-remove]').forEach(b=>{b.onclick=()=>{
+    Api.setQty(b.dataset.remove,0);renderCartPanels();
+    if($('#menuList'))renderMenuList();
+    if($('#todayItems'))renderTodayItems();
+    toast('تم حذف الصنف من سلة الطلب');
+  };});
+  $$('[data-clear]').forEach(b=>{b.onclick=()=>{Api.clearCart();renderCartPanels();if($('#todayItems'))renderTodayItems();toast('تم تفريغ سلة الطلب');};});
   $$('[data-qty]').forEach(b=>{b.onclick=()=>{
     const id=b.dataset.id,cur=(Api.cart().find(c=>c.id===id)||{qty:0}).qty;
     Api.setQty(id,b.dataset.qty==='+'?cur+1:cur-1);renderCartPanels();
@@ -630,7 +639,8 @@ function orderSummary(lines,total){
   return '<div class="panel"><div class="panel__head"><h3>'+ico('cart')+'ملخص الطلب</h3></div>'+
     lines.map(l=>'<div class="cart-line">'+(hasImg(l.img)?'<img src="'+esc(imgOf(l.img))+'" alt="">':phBox('ph--sm'))+'<div class="cart-line__t"><b>'+esc(l.name)+'</b>'+
       '<span>'+money(l.price)+' ج.م × '+l.qty+'</span></div>'+
-      '<div class="qty"><button data-qty="-" data-id="'+l.id+'">−</button><span>'+l.qty+'</span><button data-qty="+" data-id="'+l.id+'">+</button></div></div>').join('')+
+      '<div class="qty"><button data-qty="-" data-id="'+l.id+'" aria-label="تقليل الكمية">−</button><span>'+l.qty+'</span><button data-qty="+" data-id="'+l.id+'" aria-label="زيادة الكمية">+</button>'+
+      '<button class="qty__del" data-remove="'+l.id+'" aria-label="حذف الصنف">'+ico('trash')+'</button></div></div>').join('')+
     '<div class="summary-line"><span>عدد الأصناف</span><b>'+Api.cartCount()+'</b></div>'+
     '<div class="summary-total"><span>الإجمالي</span><span>'+money(total)+' ج.م</span></div></div>';
 }
