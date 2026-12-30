@@ -233,6 +233,7 @@ const Api={
   async removeOrder(id){await req('/admin/orders/'+encodeURIComponent(id),{method:'DELETE'});},
   async saveSettings(o){const r=await req('/admin/settings',{method:'PUT',body:JSON.stringify(o)});await refresh();return r;},
   async changePassword(current,next){return req('/admin/password',{method:'POST',body:JSON.stringify({current,next})});},
+  async dailyReport(day){return req('/admin/reports/daily?date='+encodeURIComponent(day||''));},
 
   /* ---- public writes ---- */
   async placeOrder(payload){const r=await req('/orders',{method:'POST',body:JSON.stringify(payload)});saveMyOrder(r);return r;},
@@ -781,6 +782,7 @@ function renderAdminPanel(){
   else if(adminTab==='messages')p.innerHTML=adminMessages();
   else p.innerHTML=adminSettings();
   bindAdmin();
+  if(adminTab==='reports')loadDailyReport(reportDay);
 }
 function statsHTML(){
   const st=ADMIN_DATA.stats||{};
@@ -825,23 +827,243 @@ function adminOrders(){
   '</tbody></table></div>';
 }
 function adminReports(){
-  const st=ADMIN_DATA.stats||{}, top=ADMIN_DATA.top||[];
-  const max=Math.max(1,...top.map(t=>t.qty));
-  return '<div class="apanel__head"><div><h2>التقارير</h2><p>الأكثر طلباً وإجمالي اليوم — يُحدَّث مع كل طلب جديد</p></div></div>'+
-    statsHTML()+
-    '<div class="card"><div class="panel__head"><h3>'+ico('chart')+'الأصناف الأكثر طلباً</h3><span style="font-size:12px;color:var(--muted)">من كل الطلبات</span></div>'+
-      (top.length?top.map(t=>{const pc=Math.round(t.qty/max*100);
-        return '<div class="bar"><div class="bar__top"><span style="color:var(--navy-800)">'+esc(t.name)+'</span>'+
-        '<span>'+t.qty+' طلب · '+money(t.revenue)+' ج.م</span></div>'+
-        '<div class="bar__track"><div class="bar__fill" style="width:'+pc+'%"></div></div></div>';}).join('')
-        :'<div class="cart-empty">لا توجد طلبات كافية لإعداد تقرير</div>')+'</div>'+
-    '<div class="card"><div class="panel__head"><h3>'+ico('wallet')+'ملخص</h3></div>'+
-      '<div class="summary-line"><span>طلبات اليوم</span><b>'+(st.todayCount||0)+'</b></div>'+
-      '<div class="summary-line"><span>إجمالي اليوم</span><b>'+money(st.todayTotal||0)+' ج.م</b></div>'+
-      '<div class="summary-line"><span>إجمالي كل الطلبات</span><b>'+money(st.revenue||0)+' ج.م</b></div>'+
-      '<div class="summary-line"><span>أصوات الاستطلاع</span><b>'+(st.votes||0)+'</b></div>'+
-      '<div class="summary-line"><span>رسائل تواصل معنا</span><b>'+(st.messages||0)+'</b></div></div>';
+  const r=REPORT, day=reportDay||cairoToday(), today=cairoToday();
+  const head='<div class="apanel__head"><div><h2>تقرير الطلبات اليومي</h2><p>اختر اليوم، ثم نزّل تقريراً PDF بعدد الطلبات والأصناف المطلوبة وكمياتها وإجمالي اليوم</p></div>'+
+    '<button class="btn btn--blue btn--sm" id="reportPdf"'+(r?'':' disabled')+'>'+ico('download')+'تنزيل التقرير PDF</button></div>';
+  const dayBar='<div class="card" style="padding:16px 18px"><div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">'+
+    '<div class="field" style="margin:0;min-width:175px"><label>اليوم</label><input class="input" type="date" id="reportDay" value="'+esc(day)+'"></div>'+
+    '<button class="btn btn--ghost btn--sm" type="button" data-repday="'+today+'">اليوم</button>'+
+    '<button class="btn btn--ghost btn--sm" type="button" data-repday="'+dayShift(today,-1)+'">أمس</button>'+
+    (r?'<span style="font-size:12.5px;color:var(--muted);margin-inline-start:auto">'+esc(dayLabelAr(r.day))+'</span>':'')+
+  '</div></div>';
+  if(!r)return head+dayBar+'<div class="card"><div class="empty">'+ico('chart')+'<b>جارٍ تحميل التقرير…</b><span>لحظات</span></div></div>';
+  const stats='<div class="stat-row">'+
+    '<div class="stat"><div class="stat__ico">'+ico('list')+'</div><b>'+money(r.ordersCount)+'</b><span>عدد الطلبات</span></div>'+
+    '<div class="stat"><div class="stat__ico">'+ico('box')+'</div><b>'+money(r.qty)+'</b><span>عدد الأصناف المطلوبة</span></div>'+
+    '<div class="stat"><div class="stat__ico">'+ico('wallet')+'</div><b>'+money(r.total)+'</b><span>إجمالي اليوم (ج.م)</span></div>'+
+    '<div class="stat"><div class="stat__ico">'+ico('chart')+'</div><b>'+money(Math.round(r.avg))+'</b><span>متوسط قيمة الطلب (ج.م)</span></div></div>';
+  const itemsCard='<div class="card"><div class="panel__head"><h3>'+ico('box')+'الأصناف المطلوبة</h3>'+
+      '<span style="font-size:12px;color:var(--muted)">'+r.distinct+' صنف · '+money(r.qty)+' وحدة</span></div>'+
+    '<div class="tbl-wrap"><table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الإجمالي (ج.م)</th></tr></thead><tbody>'+
+    ((r.items&&r.items.length)?r.items.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.name)+'</td><td><b>'+money(x.qty)+'</b></td><td>'+money(x.revenue)+'</td></tr>').join(''):
+      '<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا توجد أصناف مطلوبة في هذا اليوم</td></tr>')+
+    '</tbody></table></div></div>';
+  const ordersCard='<div class="card"><div class="panel__head"><h3>'+ico('list')+'الطلبات</h3>'+
+      '<span style="font-size:12px;color:var(--muted)">'+money((r.orders||[]).length)+' طلب</span></div>'+
+    '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الاسم</th><th>الموظف</th><th>الطاولة</th><th>الوقت</th><th>الإجمالي</th><th>الحالة</th></tr></thead><tbody>'+
+    ((r.orders&&r.orders.length)?r.orders.map(o=>'<tr><td><b style="color:var(--navy-800)">'+esc(o.no)+'</b></td><td>'+esc(o.name)+'</td><td>'+esc(o.emp)+'</td>'+
+      '<td>'+(o.tableNo?o.tableNo:'—')+'</td><td>'+esc(o.stamp||repTime(o.ts))+'</td><td><b>'+money(o.total)+'</b> ج.م</td>'+
+      '<td>'+esc(repStatus(o.status))+'</td></tr>').join(''):
+      '<tr><td colspan="7" style="text-align:center;color:var(--muted)">لا توجد طلبات في هذا اليوم</td></tr>')+
+    '</tbody></table></div></div>';
+  const st=ADMIN_DATA.stats||{};
+  const summary='<div class="card"><div class="panel__head"><h3>'+ico('wallet')+'ملخص</h3></div>'+
+    '<div class="summary-line"><span>إجمالي اليوم</span><b>'+money(r.total)+' ج.م</b></div>'+
+    '<div class="summary-line"><span>طلبات ملغية في اليوم</span><b>'+money(r.canceledCount)+'</b></div>'+
+    '<div class="summary-line"><span>إجمالي كل الطلبات (كل الأيام)</span><b>'+money(st.revenue||0)+' ج.م</b></div>'+
+    '<div class="summary-line"><span>أصوات الاستطلاع</span><b>'+money(st.votes||0)+'</b></div></div>';
+  return head+dayBar+stats+itemsCard+ordersCard+summary;
 }
+/* ---------- daily report: one day at a time, with a PDF download ---------- */
+let REPORT=null, reportDay='';
+function cairoToday(){try{return new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'});}catch(e){return new Date().toISOString().slice(0,10);}}
+function dayShift(day,n){const d=new Date(String(day||cairoToday())+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+function dayLabelAr(day){try{return new Date(String(day)+'T12:00:00Z').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});}catch(e){return String(day||'');}}
+function repTime(ts){try{return new Date(Number(ts)).toLocaleTimeString('ar-EG',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
+function repStatus(k){const s=STATUS[k];return s?s[0]:String(k||'');}
+
+async function loadDailyReport(day,force){
+  day=day||reportDay||cairoToday();
+  if(!force&&REPORT&&REPORT.day===day)return;
+  try{REPORT=await Api.dailyReport(day);reportDay=REPORT.day;}
+  catch(e){toastErr(e.message||'تعذّر تحميل التقرير');return;}
+  if(adminTab==='reports'){const p=$('#apanel');if(p){p.innerHTML=adminReports();bindAdmin();}}
+}
+
+/* ---------- the PDF: the report drawn on A4 canvases, wrapped in one PDF file ---------- */
+const PDF_W=1240, PDF_H=1754, PDF_M=64; /* A4 at 150 dpi */
+function pdfRR(g,x,y,w,h,r){g.beginPath();
+  if(g.roundRect){g.roundRect(x,y,w,h,r);return;}
+  g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+
+/* one PDF from JPEG page images: catalog, page tree, one image per page */
+function pdfFromJpegs(pages,wPt,hPt){
+  const enc=new TextEncoder();
+  const objs=[]; const add=o=>{objs.push(o);return objs.length;};
+  const catNum=add(null), pagesNum=add(null), pageNums=[];
+  pages.forEach(p=>{
+    const imgNum=add(['<< /Type /XObject /Subtype /Image /Width '+p.w+' /Height '+p.h+
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+p.bytes.length+' >>\nstream\n',p.bytes,'\nendstream']);
+    const content='q '+wPt+' 0 0 '+hPt+' 0 0 cm /Im0 Do Q';
+    const contNum=add(['<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream']);
+    pageNums.push(add(['<< /Type /Page /Parent '+pagesNum+' 0 R /MediaBox [0 0 '+wPt+' '+hPt+
+      '] /Resources << /XObject << /Im0 '+imgNum+' 0 R >> >> /Contents '+contNum+' 0 R >>']));
+  });
+  objs[catNum-1]='<< /Type /Catalog /Pages '+pagesNum+' 0 R >>';
+  objs[pagesNum-1]='<< /Type /Pages /Count '+pageNums.length+' /Kids ['+pageNums.map(n=>n+' 0 R').join(' ')+'] >>';
+  const out=[]; let size=0;
+  const push=u=>{out.push(u);size+=u.length;};
+  const pushText=s=>push(enc.encode(s));
+  pushText('%PDF-1.4\n');
+  const offsets=[];
+  objs.forEach((o,idx)=>{
+    offsets.push(size);
+    pushText((idx+1)+' 0 obj\n');
+    (Array.isArray(o)?o:[o]).forEach(part=>{if(typeof part==='string')pushText(part);else push(part);});
+    pushText('\nendobj\n');
+  });
+  const xrefAt=size;
+  let xref='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n';
+  offsets.forEach(o=>{xref+=String(o).padStart(10,'0')+' 00000 n \n';});
+  pushText(xref);
+  pushText('trailer\n<< /Size '+(objs.length+1)+' /Root '+catNum+' 0 R >>\nstartxref\n'+xrefAt+'\n%%EOF\n');
+  const total=out.reduce((s,u)=>s+u.length,0);
+  const buf=new Uint8Array(total); let off=0;
+  out.forEach(u=>{buf.set(u,off);off+=u.length;});
+  return buf;
+}
+
+async function buildDailyReportPdf(rep){
+  try{await document.fonts.ready;await document.fonts.load('700 30px Cairo');await document.fonts.load('400 20px Cairo');}catch(e){}
+  const W=PDF_W,H=PDF_H,M=PDF_M,INNER=W-M*2;
+  const pages=[]; let ctx=null, y=0;
+  const f=(s,w)=>(w||400)+' '+s+'px Cairo, Tahoma, sans-serif';
+  const txt=(str,x,yy,s,w,c,a)=>{ctx.font=f(s,w);ctx.fillStyle=c||'#0a2749';ctx.textAlign=a||'right';ctx.fillText(String(str),x,yy);};
+  const hair=yy=>{ctx.strokeStyle='#e2e8f0';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(M,yy);ctx.lineTo(W-M,yy);ctx.stroke();};
+  const newPage=first=>{
+    const c=document.createElement('canvas');c.width=W;c.height=H;
+    const g=c.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,W,H);
+    g.direction='rtl';g.textBaseline='top';
+    pages.push(c);ctx=g;y=M;
+    if(!first){
+      txt('تقرير الطلبات اليومي · '+rep.dayLabel,W-M,M,18,700,'#94a3b8');
+      hair(M+30);y=M+48;
+    }
+  };
+  const rowH=48;
+  const drawHead=cols=>{
+    let x=W-M;
+    ctx.fillStyle='#0a2749';ctx.fillRect(M,y,INNER,rowH);
+    cols.forEach(c=>{
+      ctx.font=f(18,700);ctx.fillStyle='#ffffff';ctx.textAlign=c.align||'right';
+      ctx.fillText(c.label,c.align==='center'?(x-c.w/2):(x-14),y+15);
+      x-=c.w;
+    });
+    y+=rowH;
+  };
+  const drawRow=(cols,cells,alt)=>{
+    let x=W-M;
+    ctx.fillStyle=alt?'#f7fafc':'#ffffff';ctx.fillRect(M,y,INNER,rowH);
+    ctx.strokeStyle='#edf2f7';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(M,y+rowH);ctx.lineTo(W-M,y+rowH);ctx.stroke();
+    cols.forEach((c,i)=>{
+      let v=String(cells[i]==null?'':cells[i]);
+      ctx.font=f(18,400);ctx.fillStyle='#0f172a';ctx.textAlign=c.align||'right';
+      const maxW=c.w-26;
+      while(v.length>1&&ctx.measureText(v).width>maxW)v=v.slice(0,-2)+'…';
+      ctx.fillText(v,c.align==='center'?(x-c.w/2):(x-14),y+15);
+      x-=c.w;
+    });
+    y+=rowH;
+  };
+  const table=(cols,rows,emptyText)=>{
+    if(y+rowH*2>H-M-70)newPage(false);
+    drawHead(cols);
+    if(!rows.length){
+      ctx.font=f(18,400);ctx.fillStyle='#94a3b8';ctx.textAlign='center';
+      ctx.fillText(emptyText,W/2,y+15);y+=rowH;
+      return;
+    }
+    rows.forEach((cells,i)=>{
+      if(y+rowH>H-M-70){newPage(false);drawHead(cols);}
+      drawRow(cols,cells,i%2===1);
+    });
+  };
+
+  /* page 1 header */
+  newPage(true);
+  ctx.fillStyle='#0a2749';ctx.fillRect(0,0,W,150);
+  txt(rep.brand||'كافتيريا AIO',W-M,30,25,600,'#cbd5e1');
+  txt('تقرير الطلبات اليومي',W-M,72,44,700,'#ffffff');
+  txt(rep.dayLabel,M,44,24,700,'#ffffff','left');
+  txt(rep.generatedLabel,M,80,16,400,'#cbd5e1','left');
+  y=150+38;
+
+  /* the day in four numbers */
+  const bw=(INNER-48)/4, bh=112;
+  const boxes=[[money(rep.ordersCount),'عدد الطلبات'],[money(rep.qty),'عدد الأصناف المطلوبة'],
+    [money(rep.total),'إجمالي المبيعات (ج.م)'],[money(Math.round(rep.avg)),'متوسط الطلب (ج.م)']];
+  let bx=W-M;
+  boxes.forEach(b=>{
+    const x0=bx-bw;
+    ctx.fillStyle='#f4f7fb';ctx.strokeStyle='#e2e8f0';ctx.lineWidth=1;
+    pdfRR(ctx,x0,y,bw,bh,14);ctx.fill();ctx.stroke();
+    txt(b[0],x0+bw-18,y+24,32,700,'#0a2749');
+    txt(b[1],x0+bw-18,y+74,16,600,'#64748b');
+    bx=x0-16;
+  });
+  y+=bh+36;
+
+  /* products asked for */
+  txt('الأصناف المطلوبة',W-M,y,25,700,'#0a2749');
+  txt(rep.distinct+' صنف · '+rep.qty+' وحدة',M,y+4,17,600,'#64748b','left');
+  y+=44;
+  table([{w:70,label:'#'},{w:600,label:'الصنف'},{w:170,label:'الكمية',align:'center'},{w:272,label:'الإجمالي (ج.م)'}],
+    (rep.items||[]).map((x,i)=>[String(i+1),x.name,String(x.qty),money(x.revenue)+' ج.م']),
+    'لا توجد أصناف مطلوبة في هذا اليوم');
+
+  /* the orders themselves */
+  y+=34;
+  if(y+60>H-M-70)newPage(false);
+  txt('الطلبات',W-M,y,25,700,'#0a2749');
+  txt((rep.orders||[]).length+' طلب',M,y+4,17,600,'#64748b','left');
+  y+=44;
+  table([{w:170,label:'رقم الطلب'},{w:250,label:'الاسم'},{w:150,label:'الموظف'},{w:110,label:'الطاولة',align:'center'},
+      {w:150,label:'الوقت',align:'center'},{w:170,label:'الإجمالي'},{w:112,label:'الحالة',align:'center'}],
+    (rep.orders||[]).map(o=>[o.no,o.name,o.emp,o.tableNo?String(o.tableNo):'—',o.stamp||repTime(o.ts),money(o.total)+' ج.م',repStatus(o.status)]),
+    'لا توجد طلبات في هذا اليوم');
+
+  /* day total + page numbers */
+  y+=24;
+  if(y+70>H-M-70)newPage(false);
+  ctx.fillStyle='#f4f7fb';ctx.strokeStyle='#e2e8f0';
+  pdfRR(ctx,M,y,INNER,64,12);ctx.fill();ctx.stroke();
+  txt('إجمالي اليوم',W-M-20,y+20,20,700,'#0a2749');
+  txt(money(rep.total)+' ج.م',M+20,y+18,24,700,'#0a2749','left');
+
+  const total=pages.length;
+  pages.forEach((c,i)=>{
+    const g=c.getContext('2d');g.direction='rtl';g.textBaseline='top';
+    g.font=f(15,600);g.fillStyle='#94a3b8';
+    g.textAlign='right';g.fillText(rep.brand||'',W-M,H-M+2);
+    g.textAlign='center';g.fillText(rep.generatedLabel,W/2,H-M+2);
+    g.textAlign='left';g.fillText('صفحة '+(i+1)+' من '+total,M,H-M+2);
+  });
+
+  const jpegs=[];
+  for(const c of pages){
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
+    jpegs.push({bytes:new Uint8Array(await blob.arrayBuffer()),w:W,h:H});
+  }
+  return pdfFromJpegs(jpegs,Math.round(W*72/150),Math.round(H*72/150));
+}
+
+async function downloadDailyReportPdf(){
+  const btn=$('#reportPdf'); if(btn)btn.disabled=true;
+  try{
+    const rep=Object.assign({},REPORT||await Api.dailyReport(reportDay||cairoToday()));
+    rep.brand=(Api.settings()||{}).brandAr||'كافتيريا AIO';
+    rep.dayLabel=dayLabelAr(rep.day);
+    rep.generatedLabel='أُنشئ في '+new Date().toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'});
+    const bytes=await buildDailyReportPdf(rep);
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    const a=document.createElement('a');a.href=url;a.download='تقرير-الطلبات-'+rep.day+'.pdf';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+    toast('تم تنزيل تقرير '+rep.day+' بصيغة PDF');
+  }catch(e){toastErr('تعذّر إنشاء ملف PDF');}
+  finally{if(btn)btn.disabled=false;}
+}
+
 function adminItems(){
   const items=ADMIN_DATA.items&&ADMIN_DATA.items.length?ADMIN_DATA.items:Api.items();
   const cur=editing?items.find(i=>i.id===editing):null;
@@ -1047,6 +1269,11 @@ function bindAdmin(){
     la.disabled=true;
     try{await Api.logoutAll();adminTab='orders';toast('تم إنهاء جميع الجلسات');route();}
     catch(err){toastErr(err.message||'تعذّر إنهاء الجلسات');la.disabled=false;}};
+  const rd=$('#reportDay');
+  if(rd)rd.onchange=()=>{if(rd.value)loadDailyReport(rd.value,true);};
+  $$('[data-repday]').forEach(b=>b.onclick=()=>loadDailyReport(b.dataset.repday,true));
+  const rpdf=$('#reportPdf');
+  if(rpdf)rpdf.onclick=()=>downloadDailyReportPdf();
   const pf=$('#passForm');
   if(pf)pf.onsubmit=async e=>{e.preventDefault();
     try{await Api.changePassword(pf.current.value,pf.next.value);pf.reset();toast('تم تغيير كلمة المرور');}
