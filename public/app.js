@@ -274,7 +274,7 @@ function addToCart(id,btn){
   toast('تمت إضافة '+it.name+' إلى السلة');
 }
 
-const NAV=[['#/','الرئيسية'],['#/menu','قائمة الطعام'],['#/today','طبق اليوم'],['#/weekly','الوجبات الأسبوعية'],['#/order','الطلبات'],['#/poll','استطلاع الرأي'],['#/contact','تواصل معنا']];
+const NAV=[['#/','الرئيسية'],['#/menu','قائمة الطعام'],['#/today','طبق اليوم'],['#/order','الطلبات'],['#/poll','استطلاع الرأي'],['#/contact','تواصل معنا']];
 function renderShell(){
   const s=Api.settings();
   $('#top').innerHTML='<div class="top__in">'+
@@ -307,9 +307,9 @@ function footHTML(){
   return '<div class="foot__grid">'+
     '<div><div class="foot__brand"><img src="/logo.png" alt="AIO">'+
       '<div><b>'+esc(s.brandAr||'')+'</b><span>AIO Cafeteria · '+esc(s.tagline||'')+'</span></div></div>'+
-      '<p style="font-size:12.5px;color:#93b1cd;margin-top:14px;max-width:34ch;line-height:1.8">منصة الكافتيريا الرقمية: قائمة الطعام، طبق اليوم، الوجبات الأسبوعية، وتسجيل الطلبات لموظفي الشركة.</p></div>'+
+      '<p style="font-size:12.5px;color:#93b1cd;margin-top:14px;max-width:34ch;line-height:1.8">منصة الكافتيريا الرقمية: قائمة الطعام، طبق اليوم، وتسجيل الطلبات لموظفي الشركة.</p></div>'+
     '<div><h4>روابط سريعة</h4><div class="foot__links">'+
-      '<a href="#/">الرئيسية</a><a href="#/menu">قائمة الطعام</a><a href="#/weekly">الوجبات الأسبوعية</a>'+
+      '<a href="#/">الرئيسية</a><a href="#/menu">قائمة الطعام</a><a href="#/today">طبق اليوم</a>'+
       '<a href="#/order">الطلبات</a><a href="#/poll">استطلاع الرأي</a><a href="#/contact">تواصل معنا</a></div></div>'+
     '<div><h4>تواصل معنا</h4><div class="foot__contact">'+
       '<div>'+ico('phone')+'<span dir="ltr">'+esc(s.phone||'')+'</span></div>'+
@@ -323,7 +323,7 @@ function footHTML(){
   '<span>غذاء صحي .. طاقة أفضل '+ico('heart')+'</span></div>';
 }
 
-const ROUTES={'#/':viewHome,'#/menu':viewMenu,'#/today':viewToday,'#/weekly':viewWeekly,'#/order':viewOrder,'#/poll':viewPoll,'#/contact':viewContact,'#/admin':viewAdmin};
+const ROUTES={'#/':viewHome,'#/menu':viewMenu,'#/today':viewToday,'#/order':viewOrder,'#/poll':viewPoll,'#/contact':viewContact,'#/admin':viewAdmin};
 let routing=false;
 async function route(){
   const h=(location.hash||'#/').split('?')[0];
@@ -353,7 +353,7 @@ const pheroBG=()=>{const u=imgOf(heroImg());return u?'<div class="phero__bg" sty
 
 /* ---------- home ---------- */
 function viewHome(el){
-  const s=Api.settings(),w=Api.weekly();
+  const s=Api.settings();
   el.innerHTML=
   '<section class="hero">'+(hasImg(heroImg())?'<div class="hero__bg" style="background-image:url('+esc(imgOf(heroImg()))+')"></div>':'')+
     '<div class="hero__in"><span class="hero__kicker">'+ico('heart')+' مرحباً بكم في</span>'+
@@ -381,16 +381,6 @@ function viewHome(el){
         '<span class="info-card__val">'+ico('clock')+'<span dir="ltr">'+esc(s.lunch)+'</span></span></div>'+
     '</div>'+
     '<div class="pill-note"><span>'+ico('calendar')+'من الأحد إلى الخميس فقط</span></div>'+
-  '</div></section>'+
-
-  '<section class="sec sec--alt"><div class="wrap">'+
-    '<div class="sec__head"><span class="sec__icon">'+ico('calendar')+'</span>'+
-      '<h2>الوجبات الأسبوعية</h2><p>قائمة متجددة كل يوم من الأحد إلى الخميس</p></div>'+
-    '<div class="week-grid">'+w.map(d=>'<a class="wday" href="#/weekly">'+
-      '<div class="wday__head">'+esc(d.day)+'</div>'+
-      '<div class="wday__img">'+picOr(d.img,d.main)+'</div>'+
-      '<div class="wday__body"><div class="wday__name">'+esc(d.main)+'</div></div></a>').join('')+'</div>'+
-    '<div style="text-align:center;margin-top:26px"><a class="btn btn--ghost" href="#/weekly">كل الوجبات والمكونات</a></div>'+
   '</div></section>'+
 
   '<section class="band" style="background:var(--blue-50)"><div class="band__in">'+
@@ -534,7 +524,7 @@ function cartAside(){
 
 /* ---------- today: the only page you order from ---------- */
 function viewToday(el){
-  const w=Api.weekly(),tb=Api.tables(),open=!!tb.open;
+  const tb=Api.tables(),open=!!tb.open;
   el.innerHTML=
   '<section class="phero">'+pheroBG()+
     '<div class="phero__in"><h1>طبق اليوم</h1><p>أصناف اليوم التي تقدمها الكافتيريا</p></div></section>'+
@@ -542,11 +532,6 @@ function viewToday(el){
     (open?'':'<div class="closed-banner">'+ico('clock')+'<div><b>الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً</b></div></div>')+
     '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>أصناف اليوم</h2><p>الأصناف التي تقدمها الكافتيريا اليوم — اختر ثم احجز طاولتك</p></div></div>'+
     '<div class="menu-shell"><div id="todayItems">'+todaySlotsHTML(open)+'</div>'+cartAside()+'</div>'+
-    '<div class="sec sec--tight">'+
-      '<div class="sec__head sec__head--start"><h2>وجبات الأسبوع</h2><p>من الأحد إلى الخميس .. قائمة مختلفة كل يوم</p></div>'+
-      '<div class="week-grid">'+w.map(d=>'<a class="wday" href="#/weekly"><div class="wday__head">'+esc(d.day)+'</div>'+
-        '<div class="wday__img">'+picOr(d.img,d.main)+'</div>'+
-        '<div class="wday__body"><div class="wday__name">'+esc(d.main)+'</div></div></a>').join('')+'</div></div>'+
   '</div>'+
   '<button class="cart-fab" id="cartFab">'+ico('cart')+'<span>سلة الطلب</span><span class="n" id="fabCount" style="display:none">0</span></button>'+
   '<div class="sheet" id="cartSheet"><div class="sheet__scrim" data-close-sheet></div><div class="sheet__panel">'+
@@ -561,35 +546,6 @@ function renderTodayItems(){
   box.innerHTML=todaySlotsHTML(orderOpen());
   bindSide();
 }
-
-/* ---------- weekly ---------- */
-function viewWeekly(el){
-  const w=Api.weekly(),s=Api.settings();
-  el.innerHTML=
-  '<section class="phero">'+pheroBG()+
-    '<div class="phero__in"><h1>الوجبات الأسبوعية</h1><p>وجبات متنوعة ومتكاملة كل يوم .. لتناسب ذوقك</p></div></section>'+
-  '<div class="wrap"><div class="sec sec--tight">'+
-    '<div class="week-bar"><div>'+ico('clock')+'<span>ساعات العمل</span> <b dir="ltr" style="font-weight:800;color:var(--navy-800)">'+esc(s.hours)+'</b></div>'+
-      '<div>'+ico('calendar')+'<span>مواعيد الوجبات خلال الأسبوع</span> <b style="font-weight:800;color:var(--navy-800)">من الأحد إلى الخميس فقط</b></div></div>'+
-    '<div class="week-grid">'+w.map((d,i)=>'<article class="wday"><div class="wday__head">'+esc(d.day)+'</div>'+
-      '<div class="wday__img">'+picOr(d.img,d.main)+'</div>'+
-      '<div class="wday__body"><div class="wday__name">'+esc(d.main)+'</div>'+
-      '<ul class="wday__sides">'+(d.sides||[]).map(x=>'<li>'+ico(sideIcon(x))+esc(x)+'</li>').join('')+'</ul>'+
-      '<a class="btn btn--ghost btn--sm wday__cta" href="#/today">'+ico('cart')+'اطلب من طبق اليوم</a></div></article>').join('')+'</div>'+
-    '<div class="weekend-note">'+ico('alert')+'الجمعة والسبت إجازة — لا تُقدَّم وجبات في هذين اليومين</div>'+
-    '<div class="band" style="margin-top:34px;border-radius:var(--r-lg);overflow:hidden"><div class="band__in" style="padding:30px 26px">'+
-      '<div style="flex:1;min-width:240px"><h2 style="font-size:22px">وجبات متوازنة لصحتك وطاقة أكبر</h2>'+
-      '<p>جميع الوجبات طازجة ومتوافرة يومياً من مطبخ الكافتيريا</p></div>'+
-      '<a class="btn btn--gold" href="#/today">اطلب من طبق اليوم</a></div></div>'+
-  '</div></div>';
-  bindSide();
-}
-function sideIcon(txt){
-  if(/شوربة/.test(txt))return 'bowl';if(/سلطة/.test(txt))return 'salad';
-  if(/أرز|مكرونة/.test(txt))return 'tray';if(/مشروب|عصير/.test(txt))return 'drink';
-  if(/خبز/.test(txt))return 'sand';return 'leaf';
-}
-
 
 /* ---------- order ---------- */
 let lastOrder=null;
@@ -702,10 +658,11 @@ function viewPoll(el){
   '<div class="wrap"><div class="poll-grid">'+
     '<div class="card"><h2>ما هي الأصناف الأكثر طلباً بالنسبة لك؟</h2>'+
       '<p class="card__sub">اختر حتى ٣ أصناف '+(voted?'— تم تسجيل تصويتك بالفعل، شكراً لك':'')+'</p>'+
-      '<form id="pollForm">'+opts.map(o=>'<label class="opt"><input type="checkbox" name="vote" value="'+o.id+'" '+(voted?'disabled':'')+'>'+
+      (opts.length?'<form id="pollForm">'+opts.map(o=>'<label class="opt"><input type="checkbox" name="vote" value="'+o.id+'" '+(voted?'disabled':'')+'>'+
         (hasImg(o.img)?'<img src="'+esc(imgOf(o.img))+'" alt="">':'<span class="ph ph--sm">'+ico('utensils')+'</span>')+'<span class="opt__n">'+esc(o.name)+'</span>'+
         '<span style="font-size:12px;color:var(--muted)">'+money(o.price)+' ج.م</span></label>').join('')+
-      '<button class="btn btn--blue btn--block" type="submit" style="margin-top:12px" '+(voted?'disabled':'')+'>إرسال التصويت</button></form>'+
+      '<button class="btn btn--blue btn--block" type="submit" style="margin-top:12px" '+(voted?'disabled':'')+'>إرسال التصويت</button></form>'
+        :'<div class="cart-empty">لا توجد أصناف في الاستطلاع حالياً</div>')+
       '<div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line-soft)">'+
         '<h3 style="font-size:16px;margin-bottom:10px">اقتراحاتك</h3>'+
         '<form id="suggForm"><div class="field"><textarea class="input" name="sugg" placeholder="اكتب اقتراحك لأصناف أو وجبات جديدة..." required></textarea></div>'+
@@ -783,7 +740,6 @@ function viewAdmin(el){
     '<div class="admin-shell"><nav class="atabs">'+
       tabBtn('orders','list','الطلبات')+tabBtn('reports','chart','التقارير')+
       tabBtn('items','box','الأصناف والأسعار')+tabBtn('today','chef','طبق اليوم')+
-      tabBtn('weekly','calendar','الوجبات الأسبوعية')+
       tabBtn('poll','chart','الاستطلاع')+tabBtn('messages','note','الرسائل')+
       '<div class="atabs__out"></div>'+tabBtn('settings','settings','الإعدادات')+
     '</nav><div class="apanel" id="apanel"></div></div></div></div>';
@@ -822,7 +778,6 @@ function renderAdminPanel(){
   const p=$('#apanel');if(!p)return;
   if(adminTab==='items')p.innerHTML=adminItems();
   else if(adminTab==='today')p.innerHTML=adminToday();
-  else if(adminTab==='weekly')p.innerHTML=adminWeekly();
   else if(adminTab==='orders')p.innerHTML=adminOrders();
   else if(adminTab==='reports')p.innerHTML=adminReports();
   else if(adminTab==='poll')p.innerHTML=adminPoll();
@@ -956,19 +911,6 @@ function adminToday(){
     '<div class="days-edit">'+[1,2,3,4].map(slotBlock).join('')+'</div>'+
     '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف اليوم</button></form></div>';
 }
-function adminWeekly(){
-  const w=Api.weekly(),items=ADMIN_DATA.items||Api.items();
-  return '<div class="apanel__head"><div><h2>الوجبات الأسبوعية</h2><p>الأحد إلى الخميس — الجمعة والسبت إجازة ولا تظهر في الجدول</p></div></div>'+
-  '<div class="card"><form id="weeklyForm"><div class="days-edit">'+
-    w.map((d,i)=>'<div class="day-edit"><div class="day-edit__head"><b>'+esc(d.day)+'</b>'+
-      (hasImg(d.img)?'<img src="'+esc(imgOf(d.img))+'" alt="">':'<span class="ph ph--sm">'+ico('utensils')+'</span>')+'</div>'+
-      '<div class="form-grid"><div class="field"><label>اسم الوجبة</label><input class="input" name="main'+i+'" value="'+esc(d.main)+'"></div>'+
-      '<div class="field"><label>الصنف المرتبط (للإضافة للسلة)</label><select name="item'+i+'">'+
-        items.map(it=>'<option value="'+it.id+'"'+(d.itemId===it.id?' selected':'')+'>'+esc(it.name)+'</option>').join('')+'</select></div>'+
-      '<div class="field full"><label>صورة الوجبة</label>'+photoBox('img'+i,d.img,'صورة اليوم من جهازك')+'</div>'+
-      '<div class="field full"><label>المكونات (افصل بينها بفاصلة)</label><input class="input" name="sides'+i+'" value="'+esc((d.sides||[]).join('، '))+'"></div></div></div>').join('')+
-  '</div><button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ جدول الأسبوع</button></form></div>';
-}
 function adminPoll(){
   const p=ADMIN_DATA.poll||{options:[],total:0};
   const total=p.total||0;
@@ -978,7 +920,7 @@ function adminPoll(){
   '<div class="card">'+(rows.length?rows.map(r=>{const pc=total?Math.round(r.votes/total*100):0;
     return '<div class="bar"><div class="bar__top"><span style="color:var(--navy-800)">'+esc(r.name||r.item_id)+'</span><span>'+pc+'% · '+r.votes+' صوت</span></div>'+
     '<div class="bar__track"><div class="bar__fill" style="width:'+pc+'%"></div></div></div>';}).join('')
-    :'<div class="cart-empty">لا توجد تصويتات بعد</div>')+'</div>'+
+    :'<div class="cart-empty">لا توجد أصناف في الاستطلاع حالياً</div>')+'</div>'+
   '<div class="card"><div class="panel__head"><h3>اقتراحات الموظفين</h3></div>'+
     (sugg.length?sugg.map(sg=>'<div class="sugg">'+ico('sparkle')+'<div>'+esc(sg.text)+
       '<time>'+new Date(sg.ts).toLocaleString('ar-EG')+'</time></div></div>').join('')
@@ -1088,16 +1030,6 @@ function bindAdmin(){
     try{await Api.updateItem(b.dataset.toggle,{active:!it.active});await refreshAdmin();renderAdminPanel();
       toast(it.active?'تم إخفاء الصنف من الموقع':'تم إظهار الصنف');}
     catch(err){toastErr(err.message||'تعذّر التحديث');}});
-  const wf=$('#weeklyForm');
-  if(wf)wf.onsubmit=async e=>{e.preventDefault();
-    const days=Api.weekly();
-    try{
-      for(let i=0;i<days.length;i++){
-        await Api.setWeekDay(i,{main:wf['main'+i].value.trim(),itemId:wf['item'+i].value,
-          img:wf['img'+i].value||'',sides:wf['sides'+i].value.split(/[،,]/).map(x=>x.trim()).filter(Boolean)});
-      }
-      await refreshAdmin();renderAdminPanel();toast('تم حفظ جدول الأسبوع');
-    }catch(err){toastErr(err.message||'تعذّر الحفظ');}};
   $$('[data-status]').forEach(s=>s.onchange=async()=>{
     try{await Api.setOrderStatus(s.dataset.status,s.value);await refreshAdmin();renderAdminPanel();toast('تم تحديث حالة الطلب');}
     catch(err){toastErr(err.message||'تعذّر التحديث');}});
