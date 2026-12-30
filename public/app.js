@@ -852,7 +852,7 @@ function adminReports(){
       '<span style="font-size:12px;color:var(--muted)">'+money((r.orders||[]).length)+' طلب</span></div>'+
     '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الاسم</th><th>الموظف</th><th>الطاولة</th><th>الوقت</th><th>الإجمالي</th><th>الحالة</th></tr></thead><tbody>'+
     ((r.orders&&r.orders.length)?r.orders.map(o=>'<tr><td><b style="color:var(--navy-800)">'+esc(o.no)+'</b></td><td>'+esc(o.name)+'</td><td>'+esc(o.emp)+'</td>'+
-      '<td>'+(o.tableNo?o.tableNo:'—')+'</td><td>'+esc(o.stamp||repTime(o.ts))+'</td><td><b>'+money(o.total)+'</b> ج.م</td>'+
+      '<td>'+(o.tableNo?o.tableNo:'—')+'</td><td>'+esc(repTime(o.ts)||o.stamp||'')+'</td><td><b>'+money(o.total)+'</b> ج.م</td>'+
       '<td>'+esc(repStatus(o.status))+'</td></tr>').join(''):
       '<tr><td colspan="7" style="text-align:center;color:var(--muted)">لا توجد طلبات في هذا اليوم</td></tr>')+
     '</tbody></table></div></div>';
@@ -868,8 +868,8 @@ function adminReports(){
 let REPORT=null, reportDay='';
 function cairoToday(){try{return new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'});}catch(e){return new Date().toISOString().slice(0,10);}}
 function dayShift(day,n){const d=new Date(String(day||cairoToday())+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
-function dayLabelAr(day){try{return new Date(String(day)+'T12:00:00Z').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});}catch(e){return String(day||'');}}
-function repTime(ts){try{return new Date(Number(ts)).toLocaleTimeString('ar-EG',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
+function dayLabelAr(day){try{return new Date(String(day)+'T12:00:00Z').toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});}catch(e){return String(day||'');}}
+function repTime(ts){try{return new Date(Number(ts)).toLocaleTimeString('ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
 function repStatus(k){const s=STATUS[k];return s?s[0]:String(k||'');}
 
 async function loadDailyReport(day,force){
@@ -1019,7 +1019,7 @@ async function buildDailyReportPdf(rep){
   y+=44;
   table([{w:170,label:'رقم الطلب'},{w:250,label:'الاسم'},{w:150,label:'الموظف'},{w:110,label:'الطاولة',align:'center'},
       {w:150,label:'الوقت',align:'center'},{w:170,label:'الإجمالي'},{w:112,label:'الحالة',align:'center'}],
-    (rep.orders||[]).map(o=>[o.no,o.name,o.emp,o.tableNo?String(o.tableNo):'—',o.stamp||repTime(o.ts),money(o.total)+' ج.م',repStatus(o.status)]),
+    (rep.orders||[]).map(o=>[o.no,o.name,o.emp,o.tableNo?String(o.tableNo):'—',repTime(o.ts)||o.stamp||'',money(o.total)+' ج.م',repStatus(o.status)]),
     'لا توجد طلبات في هذا اليوم');
 
   /* day total + page numbers */
@@ -1029,6 +1029,7 @@ async function buildDailyReportPdf(rep){
   pdfRR(ctx,M,y,INNER,64,12);ctx.fill();ctx.stroke();
   txt('إجمالي اليوم',W-M-20,y+20,20,700,'#0a2749');
   txt(money(rep.total)+' ج.م',M+20,y+18,24,700,'#0a2749','left');
+  txt('عدد الطلبات: '+money(rep.ordersCount)+'   ·   طلبات ملغية: '+money(rep.canceledCount||0),W/2,y+24,17,600,'#64748b','center');
 
   const total=pages.length;
   pages.forEach((c,i)=>{
