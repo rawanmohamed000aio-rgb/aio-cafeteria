@@ -295,7 +295,7 @@ function renderShell(){
       '<span style="font-weight:800;color:var(--navy-800)">القائمة</span>'+
       '<button class="icon-btn" data-close-drawer aria-label="إغلاق">'+ico('close')+'</button></div>'+
       NAV.map(n=>'<a href="'+n[0]+'" data-nav="'+n[0]+'">'+n[1]+'</a>').join('')+
-      '<div class="drawer__foot">'+esc(s.hours||'')+'<br>'+esc(s.phone||'')+'</div></div>';
+      '<div class="drawer__foot">'+esc(s.hours||'')+'</div></div>';
   $('#foot').innerHTML=footHTML();
   $('#burger').onclick=()=>$('#drawer').classList.add('open');
   $$('[data-close-drawer]').forEach(b=>b.onclick=()=>$('#drawer').classList.remove('open'));
@@ -312,7 +312,6 @@ function footHTML(){
       '<a href="#/">الرئيسية</a><a href="#/menu">قائمة الطعام</a><a href="#/today">طبق اليوم</a>'+
       '<a href="#/order">الطلبات</a><a href="#/poll">استطلاع الرأي</a><a href="#/contact">تواصل معنا</a></div></div>'+
     '<div><h4>تواصل معنا</h4><div class="foot__contact">'+
-      '<div>'+ico('phone')+'<span dir="ltr">'+esc(s.phone||'')+'</span></div>'+
       '<div>'+ico('mail')+'<span>'+esc(s.email||'')+'</span></div>'+
       '<div>'+ico('pin')+'<span>'+esc(s.address||'')+'</span></div>'+
       '<div>'+ico('clock')+'<span>'+esc(s.hours||'')+'</span></div></div></div>'+
@@ -700,7 +699,6 @@ function viewContact(el){
   '<div class="wrap"><div class="contact-grid">'+
     '<div class="card"><h2 style="font-size:18px">بيانات الكافتيريا</h2>'+
       '<div style="margin-top:8px">'+
-      '<div class="c-item"><div class="c-item__ico">'+ico('phone')+'</div><div><b>الهاتف</b><span dir="ltr">'+esc(s.phone)+'</span></div></div>'+
       '<div class="c-item"><div class="c-item__ico">'+ico('mail')+'</div><div><b>البريد الإلكتروني</b><span>'+esc(s.email)+'</span></div></div>'+
       '<div class="c-item"><div class="c-item__ico">'+ico('pin')+'</div><div><b>الموقع</b><span>'+esc(s.address)+'</span></div></div>'+
       '<div class="c-item"><div class="c-item__ico">'+ico('clock')+'</div><div><b>ساعات العمل</b><span dir="ltr">'+esc(s.hours)+'</span></div></div>'+
@@ -939,7 +937,7 @@ function adminSettings(){
   '<div class="card"><form id="setForm" class="form-grid">'+
     f('brandAr','اسم الجهة',s.brandAr)+f('brandEn','الاسم بالإنجليزي',s.brandEn)+
     f('hours','ساعات العمل',s.hours)+f('breakfast','وقت الفطار',s.breakfast)+
-    f('lunch','وقت الغداء',s.lunch)+f('phone','الهاتف',s.phone)+
+    f('lunch','وقت الغداء',s.lunch)+
     f('email','البريد الإلكتروني',s.email)+f('address','العنوان',s.address)+
     '<div class="field full"><label>صورة الغلاف (الخلفية)</label>'+photoBox('heroImg',s.heroImg,'الخلفية الظاهرة في جميع الصفحات')+'</div>'+
     '<div class="full"><button class="btn btn--blue" type="submit">حفظ الإعدادات</button></div></form></div>'+
@@ -1039,7 +1037,7 @@ function bindAdmin(){
     catch(err){toastErr(err.message||'تعذّر الحذف');}});
   const sf=$('#setForm');
   if(sf)sf.onsubmit=async e=>{e.preventDefault();const d=new FormData(sf);const o={};
-    ['brandAr','brandEn','hours','breakfast','lunch','phone','email','address','heroImg'].forEach(k=>o[k]=d.get(k));
+    ['brandAr','brandEn','hours','breakfast','lunch','email','address','heroImg'].forEach(k=>o[k]=d.get(k));
     try{await Api.saveSettings(o);renderShell();renderAdminPanel();toast('تم حفظ الإعدادات');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}};
   const pf=$('#passForm');
