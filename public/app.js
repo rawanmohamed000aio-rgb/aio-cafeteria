@@ -219,6 +219,7 @@ const Api={
   /* ---- admin writes ---- */
   async login(username,password){const d=await req('/auth/login',{method:'POST',body:JSON.stringify({username,password})});ADMIN=true;return d;},
   async logout(){await req('/auth/logout',{method:'POST'});ADMIN=false;},
+  async logoutAll(){const r=await req('/admin/logout-all',{method:'POST'});ADMIN=false;return r;},
   async me(){try{const d=await req('/auth/me');ADMIN=!!d.admin;return ADMIN;}catch(e){ADMIN=false;return false;}},
   async addItem(data){const r=await req('/admin/items',{method:'POST',body:JSON.stringify(data)});await refresh();return r;},
   async updateItem(id,data){const r=await req('/admin/items/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify(data)});await refresh();return r;},
@@ -942,7 +943,10 @@ function adminSettings(){
     '<form id="passForm" class="form-grid">'+
       '<div class="field"><label>كلمة المرور الحالية</label><input class="input" name="current" type="password" autocomplete="current-password"></div>'+
       '<div class="field"><label>كلمة المرور الجديدة (٦ حروف على الأقل)</label><input class="input" name="next" type="password" autocomplete="new-password"></div>'+
-      '<div class="full"><button class="btn btn--ghost" type="submit">تغيير كلمة المرور</button></div></form></div>'+
+      '<div class="full"><button class="btn btn--ghost" type="submit">تغيير كلمة المرور</button></div></form>'+
+    '<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line-soft)">'+
+      '<p class="card__sub" style="margin-bottom:10px">تسجيل الخروج من جميع الأجهزة يُنهي أي جلسة مفتوحة على لوحة التحكم من أي جهاز آخر.</p>'+
+      '<button class="btn btn--ghost btn--sm" type="button" id="logoutAllBtn">'+ico('logout')+'تسجيل الخروج من جميع الأجهزة</button></div></div>'+
   '<div class="card"><div class="panel__head"><h3>نسخة احتياطية</h3></div>'+
     '<p class="card__sub">تُحفظ جميع البيانات في قاعدة بيانات SQLite على الخادم، ويمكن تنزيل نسخة JSON كاملة في أي وقت.</p>'+
     '<a class="btn btn--ghost btn--sm" href="/api/admin/export">'+ico('download')+'تنزيل نسخة JSON</a></div>';
@@ -1037,6 +1041,12 @@ function bindAdmin(){
     ['brandAr','brandEn','breakfast','lunch','email','address','heroImg'].forEach(k=>o[k]=d.get(k));
     try{await Api.saveSettings(o);renderShell();renderAdminPanel();toast('تم حفظ الإعدادات');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}};
+  const la=$('#logoutAllBtn');
+  if(la)la.onclick=async()=>{
+    if(!confirm('هل تريد إنهاء كل الجلسات المفتوحة على لوحة التحكم من جميع الأجهزة؟'))return;
+    la.disabled=true;
+    try{await Api.logoutAll();adminTab='orders';toast('تم إنهاء جميع الجلسات');route();}
+    catch(err){toastErr(err.message||'تعذّر إنهاء الجلسات');la.disabled=false;}};
   const pf=$('#passForm');
   if(pf)pf.onsubmit=async e=>{e.preventDefault();
     try{await Api.changePassword(pf.current.value,pf.next.value);pf.reset();toast('تم تغيير كلمة المرور');}

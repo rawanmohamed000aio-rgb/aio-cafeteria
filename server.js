@@ -201,6 +201,12 @@ app.post('/api/auth/logout', (req, res) => {
   req.session.destroy(() => res.json({ ok: true }));
 });
 
+/* sign every admin session out everywhere (a password change, a lost device) */
+app.post('/api/admin/logout-all', requireAdmin, wrap((req, res) => {
+  const cleared = db.prepare('DELETE FROM sessions').run().changes;
+  req.session.destroy(() => res.json({ ok: true, cleared }));
+}));
+
 /* ---------- orders (public create) ---------- */
 function nextOrderNo() {
   const rows = db.prepare("SELECT no FROM orders WHERE no LIKE 'AIO-%'").all();
