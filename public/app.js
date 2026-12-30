@@ -295,7 +295,7 @@ function renderShell(){
       '<span style="font-weight:800;color:var(--navy-800)">القائمة</span>'+
       '<button class="icon-btn" data-close-drawer aria-label="إغلاق">'+ico('close')+'</button></div>'+
       NAV.map(n=>'<a href="'+n[0]+'" data-nav="'+n[0]+'">'+n[1]+'</a>').join('')+
-      '</div>';
+      '<div class="drawer__foot">وقت الفطار: '+esc(s.breakfast||'')+'<br>وقت الغداء: '+esc(s.lunch||'')+'</div></div>';
   $('#foot').innerHTML=footHTML();
   $('#burger').onclick=()=>$('#drawer').classList.add('open');
   $$('[data-close-drawer]').forEach(b=>b.onclick=()=>$('#drawer').classList.remove('open'));
@@ -314,6 +314,8 @@ function footHTML(){
     '<div><h4>تواصل معنا</h4><div class="foot__contact">'+
       '<div>'+ico('mail')+'<span>'+esc(s.email||'')+'</span></div>'+
       '<div>'+ico('pin')+'<span>'+esc(s.address||'')+'</span></div>'+
+      '<div>'+ico('coffee')+'<span>وقت الفطار: '+esc(s.breakfast||'')+'</span></div>'+
+      '<div>'+ico('tray')+'<span>وقت الغداء: '+esc(s.lunch||'')+'</span></div>'+
       '</div></div>'+
     '<div style="display:flex;flex-direction:column;align-items:center"><div class="foot__qr">'+QR_SVG+'</div>'+
       '<div class="foot__qr-note">امسح الرمز للوصول إلى الموقع من الهاتف المحمول</div></div>'+
@@ -433,7 +435,7 @@ function renderMenuList(){
   const q=menuState.q.toLowerCase();
   const items=Api.items().filter(i=>i.active&&(!q||i.name.toLowerCase().includes(q)||(i.desc||'').toLowerCase().includes(q)));
   const list=$('#menuList');if(!list)return;
-  if(!items.length){list.innerHTML='<div class="empty">'+ico('search')+'<b>لا توجد نتائج</b><span>جرّب كلمة أخرى أو اختر قسماً مختلفاً</span></div>';return;}
+  if(!items.length){list.innerHTML='<div class="empty">'+ico('search')+'<b>لا توجد نتائج</b><span>حاول البحث بكلمة أخرى أو اختر قسماً مختلفاً</span></div>';return;}
   const cats=menuState.cat==='all'?CATS:CATS.filter(c=>c.id===menuState.cat);
   list.innerHTML=cats.map(c=>{
     const arr=items.filter(i=>i.cat===c.id);if(!arr.length)return '';
