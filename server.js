@@ -615,6 +615,42 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
   res.json({ ok: true, counts });
 }));
 
+/* ---------- daily report: one Cairo day at a time (admin) ---------- */
+function dayReport(day) {
+  const all = ordersWithItems();
+  const list = all.filter(o => cairoDay(o.ts) === day);
+  const live = list.filter(o => o.status !== 'cancel');
+  const items = dishTotals(live);
+  const total = live.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const qty = items.reduce((s, i) => s + i.qty, 0);
+  const statuses = {};
+  for (const o of list) statuses[o.status] = (statuses[o.status] || 0) + 1;
+  const st = getSettings();
+  return {
+    day,
+    orders: list.map(o => ({
+      id: o.id, no: o.no, name: o.name, emp: o.emp, tableNo: o.tableNo, ts: o.ts,
+      stamp: o.stamp, status: o.status, total: Number(o.total) || 0, payment: o.payment,
+      items: (o.items || []).map(l => ({ name: l.name, qty: Number(l.qty) || 0, price: Number(l.price) || 0 })),
+    })),
+    ordersCount: live.length,
+    canceledCount: list.length - live.length,
+    total,
+    qty,
+    distinct: items.length,
+    avg: live.length ? total / live.length : 0,
+    statuses,
+    items,
+    brand: st.brandAr || '',
+    generatedAt: Date.now(),
+  };
+}
+app.get('/api/admin/reports/daily', requireAdmin, wrap((req, res) => {
+  const q = String((req.query && req.query.date) || '');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : cairoDay();
+  res.json(dayReport(day));
+}));
+
 app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="aio-cafeteria-export.json"');
   res.json({
