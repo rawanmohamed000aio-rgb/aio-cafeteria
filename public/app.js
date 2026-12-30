@@ -353,7 +353,7 @@ const pheroBG=()=>{const u=imgOf(heroImg());return u?'<div class="phero__bg" sty
 
 /* ---------- home ---------- */
 function viewHome(el){
-  const s=Api.settings(),t=Api.today(),w=Api.weekly();
+  const s=Api.settings(),w=Api.weekly();
   el.innerHTML=
   '<section class="hero">'+(hasImg(heroImg())?'<div class="hero__bg" style="background-image:url('+esc(imgOf(heroImg()))+')"></div>':'')+
     '<div class="hero__in"><span class="hero__kicker">'+ico('heart')+' مرحباً بكم في</span>'+
@@ -382,15 +382,6 @@ function viewHome(el){
     '</div>'+
     '<div class="pill-note"><span>'+ico('calendar')+'من الأحد إلى الخميس فقط</span></div>'+
   '</div></section>'+
-
-  '<section class="band">'+(hasImg(t.img)?'<div class="band__bg" style="background-image:url('+esc(imgOf(t.img))+')"></div>':'')+
-    '<div class="band__in"><div style="flex:1;min-width:260px">'+
-      '<span class="hero__kicker">'+ico('sparkle')+' طبق اليوم</span>'+
-      '<h2 style="margin-top:8px">'+esc(t.title)+'</h2>'+
-      '<p>'+esc(t.desc)+'</p></div>'+
-      '<div style="display:flex;flex-direction:column;gap:12px;align-items:flex-start">'+
-        '<div style="background:#fff;color:var(--navy-800);border-radius:16px;padding:10px 18px;font-weight:800;font-size:22px">'+money(t.price)+' <small style="font-size:12px;color:var(--muted)">ج.م</small></div>'+
-        '<a class="btn btn--gold" href="#/today">اعرف تفاصيل الطبق</a></div></div></section>'+
 
   '<section class="sec sec--alt"><div class="wrap">'+
     '<div class="sec__head"><span class="sec__icon">'+ico('calendar')+'</span>'+
@@ -534,18 +525,10 @@ function cartAside(){
 
 /* ---------- today: the only page you order from ---------- */
 function viewToday(el){
-  const t=Api.today(),w=Api.weekly(),tb=Api.tables(),open=!!tb.open;
+  const w=Api.weekly(),tb=Api.tables(),open=!!tb.open;
   el.innerHTML=
-  '<section class="today-hero"><div class="today-hero__in">'+
-    '<div><span class="today-hero__badge">'+ico('chef')+'طبق اليوم</span>'+
-      '<h1>'+esc(t.title)+'</h1><p>'+esc(t.desc)+'</p>'+
-      '<div class="today-hero__price"><b>'+money(t.price)+'</b><span>جنيه مصري</span></div>'+
-      '<div class="today-cta">'+
-        (open&&t.itemId?'<button class="btn btn--blue btn--lg" data-add="'+esc(t.itemId)+'">'+ico('cart')+'أضف طبق اليوم</button>':'')+
-        '<a class="btn btn--ghost btn--lg" href="#/weekly">وجبات الأسبوع</a></div></div>'+
-    '<div class="today-hero__img">'+(hasImg(t.img)?'<img src="'+esc(imgOf(t.img))+'" alt="'+esc(t.title)+'">':phBox('ph--tall','chef'))+
-      '<div class="today-hero__stamp">'+ico('star')+'مذاق مميز كل يوم</div></div>'+
-  '</div></section>'+
+  '<section class="phero">'+pheroBG()+
+    '<div class="phero__in"><h1>طبق اليوم</h1><p>أصناف اليوم التي تقدمها الكافتيريا</p></div></section>'+
   '<div class="wrap">'+
     (open?'':'<div class="closed-banner">'+ico('clock')+'<div><b>الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً</b></div></div>')+
     '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>أصناف اليوم</h2><p>الأصناف التي تقدمها الكافتيريا اليوم — اختر ثم احجز طاولتك</p></div></div>'+
@@ -936,7 +919,7 @@ function adminItems(){
   '</tbody></table></div>';
 }
 function adminToday(){
-  const t=Api.today(),items=ADMIN_DATA.items||Api.items(),slots=Api.todaySlots();
+  const slots=Api.todaySlots();
   const slot=idx=>slots.find(s=>Number(s.idx)===idx)||{idx,title:'',desc:'',price:null,img:'',cat:'',active:true};
   const slotCats=(ADMIN_CATS.length?ADMIN_CATS:CATS);
   const slotBlock=idx=>{const s=slot(idx),filled=!!String(s.title||'').trim(),on=filled&&s.active!==false;
@@ -959,20 +942,7 @@ function adminToday(){
     '<div class="panel__head"><h3>'+ico('utensils')+'أصناف اليوم — أربع خانات</h3></div>'+
     '<p class="card__sub">أضف في كل خانة صنفاً: الاسم، والقسم، والسعر، والصورة. الخانة التي تُترك فارغة لا تظهر في الموقع، ولكل خانة زر إظهار وإخفاء.</p>'+
     '<div class="days-edit">'+[1,2,3,4].map(slotBlock).join('')+'</div>'+
-    '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف اليوم</button></form></div>'+
-  '<div class="card"><div class="panel__head"><h3>'+ico('star')+'الطبق المميز (يظهر في الصفحة الرئيسية)</h3></div>'+
-    '<form id="todayForm" class="form-grid">'+
-    '<div class="field"><label>اختر الصنف</label><select name="itemId">'+items.map(i=>'<option value="'+i.id+'"'+(t.itemId===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('')+'</select></div>'+
-    '<div class="field"><label>السعر المعروض (ج.م)</label><input class="input" name="price" type="number" min="0" value="'+t.price+'"></div>'+
-    '<div class="field full"><label>صورة الطبق</label>'+photoBox('img',t.img,'من الهاتف المحمول أو الكمبيوتر — تظهر في الصفحة الرئيسية وصفحة طبق اليوم')+'</div>'+
-    '<div class="field full"><label>اسم الطبق على الصفحة</label><input class="input" name="title" value="'+esc(t.title||'')+'"></div>'+
-    '<div class="field full"><label>وصف الطبق</label><textarea class="input" name="desc">'+esc(t.desc||'')+'</textarea></div>'+
-    '<div class="full"><button class="btn btn--blue" type="submit">حفظ طبق اليوم</button></div></form></div>'+
-  '<div class="card"><div class="panel__head"><h3>معاينة</h3></div>'+
-    '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">'+
-    (hasImg(t.img)?'<img src="'+esc(imgOf(t.img))+'" alt="" style="width:180px;border-radius:14px">':phBox('ph--md','chef'))+
-    '<div><b style="font-size:16px;color:var(--navy-800)">'+esc(t.title||'')+'</b><div style="font-size:13px;color:var(--muted);max-width:52ch">'+esc(t.desc||'')+'</div>'+
-    '<div style="font-weight:800;color:var(--navy-800);margin-top:8px">'+money(t.price)+' ج.م</div></div></div></div>';
+    '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف اليوم</button></form></div>';
 }
 function adminWeekly(){
   const w=Api.weekly(),items=ADMIN_DATA.items||Api.items();
@@ -1086,11 +1056,6 @@ function bindAdmin(){
     try{await Api.updateItem(b.dataset.toggle,{active:!it.active});await refreshAdmin();renderAdminPanel();
       toast(it.active?'تم إخفاء الصنف من الموقع':'تم إظهار الصنف');}
     catch(err){toastErr(err.message||'تعذّر التحديث');}});
-  const tf=$('#todayForm');
-  if(tf)tf.onsubmit=async e=>{e.preventDefault();const d=new FormData(tf);
-    try{await Api.setToday({itemId:d.get('itemId'),title:d.get('title'),desc:d.get('desc'),price:Number(d.get('price'))||0,img:d.get('img')||''});
-      await refreshAdmin();renderAdminPanel();toast('تم حفظ طبق اليوم');}
-    catch(err){toastErr(err.message||'تعذّر الحفظ');}};
   const wf=$('#weeklyForm');
   if(wf)wf.onsubmit=async e=>{e.preventDefault();
     const days=Api.weekly();
