@@ -151,9 +151,10 @@ function weeklyRows() {
     .map(r => ({ day: r.day, itemId: r.item_id, main: r.main, img: r.img, sides: JSON.parse(r.sides || '[]') }));
 }
 function pollData(voter) {
+  /* only options whose dish still exists: an orphaned option has no name to show */
   const rows = db.prepare(`SELECT p.item_id, i.name, i.img, i.price,
       (SELECT COUNT(*) FROM votes v WHERE v.item_id = p.item_id) AS votes
-    FROM poll_options p LEFT JOIN items i ON i.id = p.item_id ORDER BY p.sort`).all();
+    FROM poll_options p JOIN items i ON i.id = p.item_id ORDER BY p.sort`).all();
   const total = db.prepare('SELECT COUNT(*) c FROM votes').get().c;
   const mine = voter ? db.prepare('SELECT COUNT(*) c FROM votes WHERE voter=?').get(voter).c : 0;
   const suggestions = db.prepare('SELECT id,text,created_at AS ts FROM suggestions ORDER BY created_at DESC LIMIT 8').all();
