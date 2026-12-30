@@ -705,9 +705,8 @@ function viewContact(el){
       '<div class="c-item"><div class="c-item__ico">'+ico('tray')+'</div><div><b>وقت الفطار والغداء</b><span dir="ltr">'+esc(s.breakfast)+' — '+esc(s.lunch)+'</span></div></div>'+
       '</div></div>'+
     '<div class="card"><h2>أرسل لنا رسالة</h2><p class="card__sub">سنتواصل معك في أقرب وقت</p>'+
-      '<form id="contactForm"><div class="field-row">'+
+      '<form id="contactForm">'+
         '<div class="field"><label>الاسم <span class="req">*</span></label><input class="input" name="cname" placeholder="الاسم"></div>'+
-        '<div class="field"><label>رقم الموبايل</label><input class="input" name="cphone" placeholder="01xxxxxxxxx"></div></div>'+
         '<div class="field"><label>الرسالة <span class="req">*</span></label><textarea class="input" name="cmsg" placeholder="اكتب رسالتك هنا"></textarea></div>'+
         '<button class="btn btn--blue" type="submit">إرسال الرسالة</button></form>'+
       '<div class="map-card" style="margin-top:22px"><div class="map-card__grid"></div>'+
@@ -718,7 +717,7 @@ function viewContact(el){
   if(f)f.onsubmit=e=>{e.preventDefault();
     const n=f.cname.value.trim(),m=f.cmsg.value.trim();
     if(!n||!m){toast('يرجى كتابة الاسم والرسالة');return;}
-    (async()=>{try{await Api.sendMessage({name:n,phone:f.cphone.value.trim(),msg:m});
+    (async()=>{try{await Api.sendMessage({name:n,phone:'',msg:m});
       toast('تم إرسال رسالتك، شكراً لك');f.reset();}
       catch(err){toast(err.message||'تعذّر إرسال الرسالة');}})();};
 }
@@ -927,7 +926,7 @@ function adminPoll(){
 function adminMessages(){
   const m=ADMIN_DATA.messages||[];
   return '<div class="apanel__head"><div><h2>رسائل تواصل معنا</h2><p>'+m.length+' رسالة</p></div></div>'+
-  '<div class="card">'+(m.length?m.map(x=>'<div class="sugg">'+ico('mail')+'<div><b style="color:var(--navy-800)">'+esc(x.name)+'</b> <span style="font-size:11px;color:var(--muted)" dir="ltr">'+esc(x.phone||'')+'</span><div>'+esc(x.msg)+'</div>'+
+  '<div class="card">'+(m.length?m.map(x=>'<div class="sugg">'+ico('mail')+'<div><b style="color:var(--navy-800)">'+esc(x.name)+'</b><div>'+esc(x.msg)+'</div>'+
     '<time>'+new Date(x.ts).toLocaleString('ar-EG')+'</time></div></div>').join(''):'<div class="cart-empty">لا توجد رسائل</div>')+'</div>';
 }
 function adminSettings(){
