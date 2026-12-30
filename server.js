@@ -225,12 +225,12 @@ app.post('/api/orders', wrap((req, res) => {
   const payment = 'cash'; /* cash is the only way to pay */
   const notes = String(b.notes || '').slice(0, 500);
   const tableNo = parseInt(b.table, 10);
-  if (!name || !emp) return fail(res, 400, 'الاسم ورقم الموظف مطلوبين');
-  if (!Number.isInteger(tableNo) || tableNo < 1 || tableNo > TABLES) return fail(res, 400, 'اختار رقم التربيزة من ١ إلى ' + TABLES);
-  if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'السلة فاضية');
-  if (!orderOpen()) return fail(res, 403, 'الحجز اتقفل النهاردة — الحجز والدفع نقداً لحد ' + CUTOFF + ' صباحاً');
+  if (!name || !emp) return fail(res, 400, 'الاسم ورقم الموظف مطلوبان');
+  if (!Number.isInteger(tableNo) || tableNo < 1 || tableNo > TABLES) return fail(res, 400, 'يرجى اختيار رقم الطاولة من ١ إلى ' + TABLES);
+  if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'سلة الطلب فارغة');
+  if (!orderOpen()) return fail(res, 403, 'انتهى وقت الحجز لهذا اليوم — الحجز والدفع نقداً حتى الساعة ' + CUTOFF + ' صباحاً');
   const day = cairoDay();
-  if (todayTableMap(day).has(tableNo)) return fail(res, 409, 'التربيزة رقم ' + tableNo + ' محجوزة النهاردة — اختار تربيزة تانية');
+  if (todayTableMap(day).has(tableNo)) return fail(res, 409, 'الطاولة رقم ' + tableNo + ' محجوزة اليوم — يرجى اختيار طاولة أخرى');
 
   const getItem = db.prepare('SELECT * FROM items WHERE id=? AND active=1');
   const getSlot = db.prepare('SELECT idx,title,price,img,active FROM today_slots WHERE idx=?');
@@ -242,7 +242,7 @@ app.post('/api/orders', wrap((req, res) => {
     if (slotMatch) {
       /* one of the four «طبق اليوم» slots she wrote herself */
       const s = getSlot.get(Number(slotMatch[1]));
-      if (!s || !s.active || !String(s.title || '').trim()) return fail(res, 400, 'الخانة دي مش متاحة دلوقتي');
+      if (!s || !s.active || !String(s.title || '').trim()) return fail(res, 400, 'هذه الخانة غير متاحة الآن');
       lines.push({ id: raw, name: s.title, price: Number(s.price) || 0, qty, img: s.img || '' });
       continue;
     }
@@ -272,12 +272,12 @@ app.get('/api/tables', wrap((req, res) => res.json(tablesData())));
 /* ---------- poll (public write) ---------- */
 app.post('/api/poll/vote', wrap((req, res) => {
   const ids = Array.isArray(req.body && req.body.items) ? [...new Set(req.body.items.map(String))] : [];
-  if (!ids.length) return fail(res, 400, 'choose at least one item');
-  if (ids.length > 3) return fail(res, 400, 'three items maximum');
+  if (!ids.length) return fail(res, 400, 'يرجى اختيار صنف واحد على الأقل');
+  if (ids.length > 3) return fail(res, 400, 'الحد الأقصى ٣ أصناف');
   const valid = db.prepare('SELECT item_id FROM poll_options WHERE item_id=?');
   for (const id of ids) if (!valid.get(id)) return fail(res, 400, 'item is not in the poll: ' + id);
   const already = db.prepare('SELECT COUNT(*) c FROM votes WHERE voter=?').get(req.voter).c;
-  if (already) return fail(res, 409, 'this browser has already voted');
+  if (already) return fail(res, 409, 'تم تسجيل تصويت هذا المتصفح بالفعل');
   const ins = db.prepare('INSERT OR IGNORE INTO votes(item_id,voter,created_at) VALUES(?,?,?)');
   const tx = db.transaction(() => ids.forEach(id => ins.run(id, req.voter, Date.now())));
   tx();
@@ -286,7 +286,7 @@ app.post('/api/poll/vote', wrap((req, res) => {
 
 app.post('/api/poll/suggestions', wrap((req, res) => {
   const text = String((req.body && req.body.text) || '').trim().slice(0, 400);
-  if (!text) return fail(res, 400, 'suggestion is empty');
+  if (!text) return fail(res, 400, 'الاقتراح فارغ');
   db.prepare('INSERT INTO suggestions(id,text,created_at) VALUES(?,?,?)').run('sg-' + crypto.randomUUID(), text, Date.now());
   res.status(201).json({ ok: true });
 }));
@@ -295,7 +295,7 @@ app.post('/api/messages', wrap((req, res) => {
   const name = String((req.body && req.body.name) || '').trim().slice(0, 80);
   const phone = String((req.body && req.body.phone) || '').trim().slice(0, 40);
   const msg = String((req.body && req.body.msg) || '').trim().slice(0, 1000);
-  if (!name || !msg) return fail(res, 400, 'name and message are required');
+  if (!name || !msg) return fail(res, 400, 'الاسم والرسالة مطلوبان');
   db.prepare('INSERT INTO messages(id,name,phone,msg,created_at) VALUES(?,?,?,?,?)')
     .run('ms-' + crypto.randomUUID(), name, phone, msg, Date.now());
   res.status(201).json({ ok: true });
@@ -442,10 +442,10 @@ app.delete('/api/admin/items/:id', requireAdmin, wrap((req, res) => {
 app.post('/api/admin/upload', requireAdmin, wrap((req, res) => {
   const dataUrl = String((req.body && req.body.dataUrl) || '');
   const m = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
-  if (!m) return fail(res, 400, 'unsupported image');
+  if (!m) return fail(res, 400, 'صيغة الصورة غير مدعومة');
   const bytes = Buffer.from(m[2].replace(/\s/g, ''), 'base64');
-  if (!bytes.length) return fail(res, 400, 'empty image');
-  if (bytes.length > 4 * 1024 * 1024) return fail(res, 400, 'image too large (4MB max)');
+  if (!bytes.length) return fail(res, 400, 'الصورة فارغة');
+  if (bytes.length > 4 * 1024 * 1024) return fail(res, 400, 'حجم الصورة أكبر من المسموح (٤ ميجابايت)');
   const id = crypto.randomUUID();
   db.prepare('INSERT INTO images(id,mime,bytes,created_at) VALUES(?,?,?,?)').run(id, m[1].toLowerCase(), bytes, Date.now());
   res.status(201).json({ img: '/api/img/' + id, bytes: bytes.length });

@@ -70,7 +70,7 @@ const picOr=(k,alt,icon)=>hasImg(k)?'<img src="'+esc(imgOf(k))+'" alt="'+esc(alt
 /* shrink a photo from the phone into a small JPEG data URL before uploading */
 function shrinkImage(file,maxSide,quality){
   return new Promise((resolve,reject)=>{
-    if(!file||!/^image\//.test(file.type||'')){reject(new Error('الملف مش صورة'));return;}
+    if(!file||!/^image\//.test(file.type||'')){reject(new Error('الملف ليس صورة'));return;}
     const url=URL.createObjectURL(file);
     const im=new Image();
     im.onload=()=>{
@@ -100,9 +100,9 @@ function photoBox(id,cur,hint){
   return '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
     '<div id="pv-'+id+'" class="ph pv">'+(hasImg(cur)?'<img src="'+esc(imgOf(cur))+'" alt="">':ico('utensils'))+'</div>'+
     '<div style="display:flex;flex-direction:column;gap:6px">'+
-      '<label class="btn btn--blue btn--sm" style="cursor:pointer;margin:0">'+ico('upload')+'لرفع الصورة من الجهاز اضغط هنا'+
+      '<label class="btn btn--blue btn--sm" style="cursor:pointer;margin:0">'+ico('upload')+'اختر صورة من الجهاز'+
         '<input type="file" accept="image/*" style="display:none" data-photo-input="'+id+'"></label>'+
-      '<span data-photo-hint="'+id+'" style="font-size:12px;color:var(--muted)">'+esc(hint||'من الموبايل أو الكمبيوتر')+'</span>'+
+      '<span data-photo-hint="'+id+'" style="font-size:12px;color:var(--muted)">'+esc(hint||'من الهاتف المحمول أو الكمبيوتر')+'</span>'+
     '</div></div>'+
     '<input type="hidden" name="'+id+'" value="'+esc(cur||'')+'">';
 }
@@ -112,13 +112,13 @@ function bindPhotoBoxes(root){
       const id=inp.dataset.photoInput,f=inp.files&&inp.files[0];if(!f)return;
       const hint=$('[data-photo-hint="'+id+'"]',root),pv=$('#pv-'+id);
       try{
-        if(hint)hint.textContent='جاري رفع الصورة...';
+        if(hint)hint.textContent='جارٍ رفع الصورة...';
         const dataUrl=await shrinkImage(f,1200,0.85);
         const r=await Api.uploadImage(dataUrl);
         const hidden=$('[name="'+id+'"]',root);if(hidden)hidden.value=r.img;
         if(pv)pv.innerHTML='<img src="'+esc(r.img)+'" alt="">';
         if(hint)hint.textContent='تم رفع الصورة ✓';
-      }catch(err){if(hint)hint.textContent='تعذّر رفع الصورة، جرّبي تاني';toastErr(err.message||'تعذّر رفع الصورة');}
+      }catch(err){if(hint)hint.textContent='تعذّر رفع الصورة، يرجى المحاولة مرة أخرى';toastErr(err.message||'تعذّر رفع الصورة');}
     };
   });
 }
@@ -317,10 +317,10 @@ function footHTML(){
       '<div>'+ico('pin')+'<span>'+esc(s.address||'')+'</span></div>'+
       '<div>'+ico('clock')+'<span>'+esc(s.hours||'')+'</span></div></div></div>'+
     '<div style="display:flex;flex-direction:column;align-items:center"><div class="foot__qr">'+QR_SVG+'</div>'+
-      '<div class="foot__qr-note">امسح الكود للوصول إلى الموقع من الموبايل</div></div>'+
+      '<div class="foot__qr-note">امسح الرمز للوصول إلى الموقع من الهاتف المحمول</div></div>'+
   '</div>'+
   '<div class="foot__bar"><span>© جميع الحقوق محفوظة - '+esc(s.brandAr||'')+'</span>'+
-  '<span>أكل صحي .. طاقة أفضل '+ico('heart')+'</span></div>';
+  '<span>غذاء صحي .. طاقة أفضل '+ico('heart')+'</span></div>';
 }
 
 const ROUTES={'#/':viewHome,'#/menu':viewMenu,'#/today':viewToday,'#/weekly':viewWeekly,'#/order':viewOrder,'#/poll':viewPoll,'#/contact':viewContact,'#/admin':viewAdmin};
@@ -336,7 +336,7 @@ async function route(){
     if(h==='#/admin'&&ADMIN)await refreshAdmin();
   }catch(e){
     app.innerHTML='<div class="wrap"><div class="sec"><div class="empty">'+ico('alert')+
-      '<b>تعذّر الاتصال بالسيرفر</b><span>اتأكد إن السيرفر شغّال وإن الإنترنت متاح، وبعدين حاول تحدّث الصفحة.</span></div></div></div>';
+      '<b>تعذّر الاتصال بالخادم</b><span>يرجى التأكد من تشغيل الخادم ومن توفر الاتصال بالإنترنت، ثم إعادة تحميل الصفحة.</span></div></div></div>';
     return;
   }
   app.className='reveal';
@@ -356,9 +356,9 @@ function viewHome(el){
   const s=Api.settings(),t=Api.today(),w=Api.weekly();
   el.innerHTML=
   '<section class="hero">'+(hasImg(heroImg())?'<div class="hero__bg" style="background-image:url('+esc(imgOf(heroImg()))+')"></div>':'')+
-    '<div class="hero__in"><span class="hero__kicker">'+ico('heart')+' أهلاً وسهلاً في</span>'+
+    '<div class="hero__in"><span class="hero__kicker">'+ico('heart')+' مرحباً بكم في</span>'+
       '<h1>كافتيريا الشركة</h1>'+
-      '<p class="hero__sub">أكل لذيذ .. طاقة أفضل</p>'+
+      '<p class="hero__sub">غذاء لذيذ .. طاقة أفضل</p>'+
       '<div class="hero__cta"><a class="btn btn--gold btn--lg" href="#/today">اطلب من طبق اليوم</a>'+
         '<a class="btn btn--ghost btn--lg" href="#/menu" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">المنيو</a></div>'+
       '<div class="hero__feats">'+
@@ -404,7 +404,7 @@ function viewHome(el){
 
   '<section class="band" style="background:var(--blue-50)"><div class="band__in">'+
     '<div style="flex:1;min-width:260px"><h2 style="color:var(--navy-800)">وجباتك المفضلة في مكان واحد</h2>'+
-    '<p style="color:var(--muted)">اختار من طبق اليوم، احجز تربيزتك (٥٠ تربيزة، كل واحدة ٤ أفراد)، والحجز والدفع نقداً لحد ٨:٣٠ صباحاً. ورأيك يساعدنا نطوّر القائمة.</p></div>'+
+    '<p style="color:var(--muted)">اختر من طبق اليوم، واحجز طاولتك (٥٠ طاولة، كل طاولة ٤ أفراد)، علماً بأن الحجز والدفع نقداً حتى الساعة ٨:٣٠ صباحاً. ورأيك يساعدنا في تطوير القائمة.</p></div>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn--blue" href="#/today">احجز من طبق اليوم</a>'+
     '<a class="btn btn--ghost" href="#/poll">شاركنا رأيك</a></div></div></section>';
 }
@@ -426,7 +426,7 @@ function slotCard(s,open){
 }
 function todaySlotsHTML(open){
   const list=todaySlotList();
-  if(!list.length)return '<div class="empty">'+ico('chef')+'<b>لسه مفيش أصناف النهاردة</b><span>تتحدد من لوحة التحكم ← طبق اليوم</span></div>';
+  if(!list.length)return '<div class="empty">'+ico('chef')+'<b>لم تُحدَّد أصناف اليوم بعد</b><span>تُحدَّد من لوحة التحكم ← طبق اليوم</span></div>';
   return '<div class="items">'+list.map(s=>slotCard(s,open)).join('')+'</div>';
 }
 
@@ -438,7 +438,7 @@ function viewMenu(el){
   '<section class="phero">'+(hero?'<div class="phero__bg" style="background-image:url('+esc(hero)+')"></div>':'')+
     '<div class="phero__in"><h1>قائمة الطعام</h1><p>أشهى الأطباق .. بنكهات مميزة</p></div></section>'+
   '<div class="wrap"><div class="sec sec--tight">'+
-    '<div class="order-note">'+ico('info')+'<span>الصفحة دي منيو للعرض بس. الحجز والطلب من صفحة <b>طبق اليوم</b>.</span>'+
+    '<div class="order-note">'+ico('info')+'<span>هذه الصفحة لعرض قائمة الطعام فقط. الحجز والطلب من صفحة <b>طبق اليوم</b>.</span>'+
       '<a class="btn btn--gold btn--sm" href="#/today">اطلب من طبق اليوم</a></div>'+
     '<div class="cats" id="cats">'+
       '<button class="cat'+(menuState.cat==='all'?' on':'')+'" data-cat="all">'+ico('list')+'كل الأصناف <span class="cat__n">'+items.length+'</span></button>'+
@@ -456,7 +456,7 @@ function renderMenuList(){
   const q=menuState.q.toLowerCase();
   const items=Api.items().filter(i=>i.active&&(!q||i.name.toLowerCase().includes(q)||(i.desc||'').toLowerCase().includes(q)));
   const list=$('#menuList');if(!list)return;
-  if(!items.length){list.innerHTML='<div class="empty">'+ico('search')+'<b>مفيش نتائج</b><span>جرّب كلمة تانية أو اختار تصنيف مختلف</span></div>';return;}
+  if(!items.length){list.innerHTML='<div class="empty">'+ico('search')+'<b>لا توجد نتائج</b><span>جرّب كلمة أخرى أو اختر قسماً مختلفاً</span></div>';return;}
   const cats=menuState.cat==='all'?CATS:CATS.filter(c=>c.id===menuState.cat);
   list.innerHTML=cats.map(c=>{
     const arr=items.filter(i=>i.cat===c.id);if(!arr.length)return '';
@@ -487,15 +487,15 @@ function orderCard(it){
 function cartPanelInner(){
   const lines=Api.cart(),open=orderOpen(),tb=Api.tables();
   if(!lines.length)return '<div class="panel__head"><h3>'+ico('cart')+'سلة الطلب</h3></div>'+
-    '<div class="cart-empty">'+ico('cart')+'<div style="margin-top:8px">لا يوجد أطباق في السلة بعد</div></div>'+
-    (open?'<a class="btn btn--block btn--sm" href="#/today">اختار من طبق اليوم</a>':'');
+    '<div class="cart-empty">'+ico('cart')+'<div style="margin-top:8px">لا توجد أصناف في سلة الطلب بعد</div></div>'+
+    (open?'<a class="btn btn--block btn--sm" href="#/today">اختر من طبق اليوم</a>':'');
   return '<div class="panel__head"><h3>'+ico('cart')+'سلة الطلب</h3><span style="font-size:12px;color:var(--muted)">'+Api.cartCount()+' صنف</span></div>'+
     lines.map(l=>'<div class="cart-line">'+(hasImg(l.img)?'<img src="'+esc(imgOf(l.img))+'" alt="">':phBox('ph--sm'))+
       '<div class="cart-line__t"><b>'+esc(l.name)+'</b><span>'+money(l.price)+' ج.م</span></div>'+
       '<div class="qty"><button data-qty="-" data-id="'+l.id+'">−</button><span>'+l.qty+'</span><button data-qty="+" data-id="'+l.id+'">+</button></div></div>').join('')+
     '<div class="cart-total"><span>الإجمالي</span><span>'+money(Api.cartTotal())+' ج.م</span></div>'+
     (open?'<a class="btn btn--block" href="#/order">إتمام الطلب والحجز</a>'
-         :'<div class="closed-note">'+ico('clock')+'<span>الحجز اتقفل النهاردة — الحجز والدفع نقداً لحد '+esc(tb.cutoff)+' صباحاً</span></div>');
+         :'<div class="closed-note">'+ico('clock')+'<span>انتهى وقت الحجز لهذا اليوم — الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً</span></div>');
 }
 function renderCartPanels(){
   const p=$('#cartPanel');if(p){p.innerHTML=cartPanelInner();bindSide();}
@@ -526,9 +526,9 @@ function cartAside(){
     '<div class="panel" id="cartPanel">'+cartPanelInner()+'</div>'+
     '<div class="panel"><div class="panel__head"><h3>'+ico('info')+'الحجز والدفع</h3></div>'+
       '<ul class="side-list">'+
-        '<li>'+ico('clock')+'<span>الحجز والدفع نقداً لحد <b>'+esc(tb.cutoff)+' صباحاً</b>، وبعد كده الحجز بيقفل لليوم.</span></li>'+
-        '<li>'+ico('store')+'<span>كل تربيزة بتشيل <b>٤ أفراد</b>، والتربيزة المحجوزة مش بتتحجز تاني في نفس اليوم.</span></li>'+
-        '<li>'+ico('wallet')+'<span>الدفع كاش في الكافتيريا.</span></li>'+
+        '<li>'+ico('clock')+'<span>الحجز والدفع نقداً حتى الساعة <b>'+esc(tb.cutoff)+' صباحاً</b>، وبعد ذلك يُغلق الحجز لهذا اليوم.</span></li>'+
+        '<li>'+ico('store')+'<span>تتسع كل طاولة لـ<b>٤ أفراد</b>، ولا يمكن حجز الطاولة المحجوزة مرة أخرى في اليوم نفسه.</span></li>'+
+        '<li>'+ico('wallet')+'<span>الدفع نقداً في الكافتيريا.</span></li>'+
       '</ul></div></aside>';
 }
 
@@ -542,14 +542,13 @@ function viewToday(el){
       '<div class="today-hero__price"><b>'+money(t.price)+'</b><span>جنيه مصري</span></div>'+
       '<div class="today-cta">'+
         (open&&t.itemId?'<button class="btn btn--blue btn--lg" data-add="'+esc(t.itemId)+'">'+ico('cart')+'أضف طبق اليوم</button>':'')+
-        '<a class="btn btn--ghost btn--lg" href="#/weekly">شوف وجبات الأسبوع</a></div></div>'+
+        '<a class="btn btn--ghost btn--lg" href="#/weekly">وجبات الأسبوع</a></div></div>'+
     '<div class="today-hero__img">'+(hasImg(t.img)?'<img src="'+esc(imgOf(t.img))+'" alt="'+esc(t.title)+'">':phBox('ph--tall','chef'))+
       '<div class="today-hero__stamp">'+ico('star')+'مذاق مميز كل يوم</div></div>'+
   '</div></section>'+
   '<div class="wrap">'+
-    (open?'':'<div class="closed-banner">'+ico('clock')+'<div><b>الحجز والدفع نقداً لحد '+esc(tb.cutoff)+' صباحاً</b>'+
-      '<span>الحجز اتقفل النهاردة — الأصناف معروضة للعرض بس، والحجز بيفتح تاني بكرة الصبح.</span></div></div>')+
-    '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>النهاردة في الكافتيريا</h2><p>الأصناف اللي بتقدمها الكافتيريا النهاردة — اختار واحجز تربيزتك</p></div></div>'+
+    (open?'':'<div class="closed-banner">'+ico('clock')+'<div><b>الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً</b></div></div>')+
+    '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>أصناف اليوم</h2><p>الأصناف التي تقدمها الكافتيريا اليوم — اختر ثم احجز طاولتك</p></div></div>'+
     '<div class="menu-shell"><div id="todayItems">'+todaySlotsHTML(open)+'</div>'+cartAside()+'</div>'+
     '<div class="sec sec--tight">'+
       '<div class="sec__head sec__head--start"><h2>وجبات الأسبوع</h2><p>من الأحد إلى الخميس .. قائمة مختلفة كل يوم</p></div>'+
@@ -603,12 +602,12 @@ function sideIcon(txt){
 /* ---------- order ---------- */
 let lastOrder=null;
 const STATUS={new:['جديد','st-new'],prep:['قيد التحضير','st-prep'],ready:['جاهز للاستلام','st-ready'],done:['مكتمل','st-done'],cancel:['ملغي','st-cancel']};
-const PAY={cash:'كاش عند الاستلام'};
+const PAY={cash:'نقداً عند الاستلام'};
 const PICK={counter:'استلام من الكافتيريا'};
 function viewOrder(el){
   const lines=Api.cart(),total=Api.cartTotal(),s=Api.settings(),tb=Api.tables();
   el.innerHTML='<section class="phero">'+pheroBG()+
-    '<div class="phero__in"><h1>الحجز والطلب</h1><p>الاسم، رقم الموظف، ورقم التربيزة — والدفع كاش في الكافتيريا</p></div></section>'+
+    '<div class="phero__in"><h1>الحجز والطلب</h1><p>الاسم، ورقم الموظف، ورقم الطاولة — والدفع نقداً في الكافتيريا</p></div></section>'+
     '<div class="wrap">'+(lastOrder?orderSuccess(lastOrder):orderForm(lines,total,s,tb))+
     myOrders()+'</div>';
   bindSide();
@@ -619,26 +618,26 @@ function viewOrder(el){
 function orderForm(lines,total,s,tb){
   if(!tb.open)return '<div class="sec"><div class="card" style="max-width:640px;margin:0 auto;text-align:center">'+
     '<div class="ok-ico" style="background:#fdf3e3;color:#c9761a">'+ico('clock')+'</div>'+
-    '<h2>الحجز اتقفل النهاردة</h2><p class="card__sub">الحجز والدفع نقداً لحد '+esc(tb.cutoff)+' صباحاً. الحجز بيفتح تاني بكرة الصبح.</p>'+
+    '<h2>انتهى وقت الحجز لهذا اليوم</h2><p class="card__sub">الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً، ويُستأنف الحجز في اليوم التالي.</p>'+
     '<a class="btn btn--ghost" href="#/today">رجوع لطبق اليوم</a></div></div>';
   if(!lines.length)return '<div class="sec"><div class="empty">'+ico('cart')+
-    '<b>السلة فاضية</b><span style="display:block;margin-bottom:16px">اختار الأصناف من صفحة طبق اليوم الأول</span>'+
+    '<b>سلة الطلب فارغة</b><span style="display:block;margin-bottom:16px">يرجى اختيار الأصناف من صفحة طبق اليوم أولاً</span>'+
     '<a class="btn btn--blue" href="#/today">اطلب من طبق اليوم</a></div></div>';
   return '<div class="order-grid"><form class="card" id="orderForm" novalidate>'+
     '<h2>بيانات الطلب</h2><p class="card__sub">كل الحقول المطلوبة عليها علامة *</p>'+
     '<div class="field-row"><div class="field"><label>الاسم <span class="req">*</span></label>'+
-      '<input class="input" name="name" placeholder="اسم الموظف"><div class="err-msg">اكتب اسمك من فضلك</div></div>'+
+      '<input class="input" name="name" placeholder="اسم الموظف"><div class="err-msg">يرجى كتابة الاسم</div></div>'+
       '<div class="field"><label>رقم الموظف <span class="req">*</span></label>'+
-      '<input class="input" name="emp" placeholder="مثال: 1024"><div class="err-msg">اكتب رقم الموظف</div></div></div>'+
+      '<input class="input" name="emp" placeholder="مثال: 1024"><div class="err-msg">يرجى كتابة رقم الموظف</div></div></div>'+
     tablePicker(tb)+
     '<div class="field"><label>ملاحظات (اختياري)</label><textarea class="input" name="notes" placeholder="أي تفاصيل إضافية عن الطلب"></textarea></div>'+
     '<button class="btn btn--blue btn--lg btn--block" type="submit">تأكيد الطلب والحجز</button></form>'+
     '<aside class="side" style="position:static">'+orderSummary(lines,total)+
-      '<div class="note">'+ico('info')+'<span>الأسعار بالجنيه المصري. الدفع كاش في الكافتيريا، والحجز والدفع لحد '+esc(tb.cutoff)+' صباحاً.</span></div></aside></div>';
+      '<div class="note">'+ico('info')+'<span>الأسعار بالجنيه المصري. الدفع نقداً في الكافتيريا، والحجز والدفع حتى الساعة '+esc(tb.cutoff)+' صباحاً.</span></div></aside></div>';
 }
 function tablePicker(tb){
-  return '<div class="field full"><label>رقم التربيزة <span class="req">*</span></label>'+
-    '<p class="hint-line">'+tb.booked+' من '+tb.total+' تربيزة محجوزة النهاردة — كل تربيزة ٤ أفراد، والتربيزة المحجوزة مش بتتحجز تاني.</p>'+
+  return '<div class="field full"><label>رقم الطاولة <span class="req">*</span></label>'+
+    '<p class="hint-line">'+tb.booked+' من '+tb.total+' طاولة محجوزة اليوم — تتسع كل طاولة لـ٤ أفراد، ولا يمكن حجز الطاولة المحجوزة مرة أخرى.</p>'+
     '<div class="tgrid" id="tgrid">'+tb.tables.map(t=>'<label class="tcell'+(t.booked?' taken':'')+'">'+
       '<input type="radio" name="table" value="'+t.no+'"'+(t.booked?' disabled':'')+'>'+
       '<span class="tcell__no">'+t.no+'</span>'+
@@ -657,10 +656,10 @@ async function submitOrder(f){
   const name=(d.get('name')||'').trim(),emp=(d.get('emp')||'').trim();
   const setBad=(n,bad)=>{const el2=f.querySelector('[name="'+n+'"]');const fl=el2.closest('.field');fl.classList.toggle('bad',bad);if(bad)ok=false;};
   setBad('name',!name);setBad('emp',!emp);
-  if(!Api.cart().length){toast('السلة فاضية، اختار أصناف أولاً');return;}
+  if(!Api.cart().length){toast('سلة الطلب فارغة، يرجى اختيار أصناف أولاً');return;}
   const picked=f.querySelector('input[name="table"]:checked');
-  if(!picked){toast('اختار رقم التربيزة');ok=false;}
-  if(!ok){toast('راجع الحقول المطلوبة');return;}
+  if(!picked){toast('يرجى اختيار رقم الطاولة');ok=false;}
+  if(!ok){toast('يرجى مراجعة الحقول المطلوبة');return;}
   const lines=Api.cart();
   try{
     const order=await Api.placeOrder({name:name,emp:emp,table:Number(picked.value),
@@ -674,16 +673,16 @@ async function submitOrder(f){
 }
 function orderSuccess(o){
   return '<div class="sec"><div class="card ok-card" style="max-width:640px;margin:0 auto">'+
-    '<div class="ok-ico">'+ico('check')+'</div><h2>تم تسجيل طلبك وحجز التربيزة</h2>'+
-    '<p class="card__sub">الدفع كاش في الكافتيريا. هيتم تحضير الطلب ويوصلك إشعار لما يكون جاهز</p>'+
+    '<div class="ok-ico">'+ico('check')+'</div><h2>تم تسجيل الطلب وحجز الطاولة</h2>'+
+    '<p class="card__sub">الدفع نقداً في الكافتيريا. سيُحضَّر الطلب وسيصلك إشعار عند جاهزيته.</p>'+
     '<div class="order-no">'+ico('tag')+esc(o.no)+'</div>'+
     '<div style="text-align:start;max-width:420px;margin:0 auto">'+
       o.items.map(i=>'<div class="summary-line"><span>'+esc(i.name)+' × '+i.qty+'</span><b>'+money(i.price*i.qty)+' ج.م</b></div>').join('')+
-      '<div class="summary-line"><span>التربيزة</span><b>'+(o.tableNo?('رقم '+o.tableNo+' · ٤ أفراد'):'—')+'</b></div>'+
-      '<div class="summary-line"><span>الدفع</span><b>كاش في الكافتيريا</b></div>'+
+      '<div class="summary-line"><span>الطاولة</span><b>'+(o.tableNo?('رقم '+o.tableNo+' · ٤ أفراد'):'—')+'</b></div>'+
+      '<div class="summary-line"><span>الدفع</span><b>نقداً في الكافتيريا</b></div>'+
       '<div class="summary-total"><span>الإجمالي</span><span>'+money(o.total)+' ج.م</span></div></div>'+
     '<div style="display:flex;gap:10px;justify-content:center;margin-top:22px;flex-wrap:wrap">'+
-      '<button class="btn btn--blue" id="newOrderBtn">اطلب حاجة تانية</button>'+
+      '<button class="btn btn--blue" id="newOrderBtn">تسجيل طلب آخر</button>'+
       '<a class="btn btn--ghost" href="#/today">رجوع لطبق اليوم</a></div></div></div>';
 }
 function myOrders(){
@@ -706,10 +705,10 @@ function viewPoll(el){
   const voted=!!p.voted;
   const sorted=opts.slice().sort((a,b)=>(p.votes[b.id]||0)-(p.votes[a.id]||0));
   el.innerHTML='<section class="phero">'+pheroBG()+
-    '<div class="phero__in"><h1>استطلاع رأي الموظفين</h1><p>رأيك يساعدنا نطوّر قائمة الكافتيريا</p></div></section>'+
+    '<div class="phero__in"><h1>استطلاع رأي الموظفين</h1><p>رأيك يساعدنا في تطوير قائمة الكافتيريا</p></div></section>'+
   '<div class="wrap"><div class="poll-grid">'+
     '<div class="card"><h2>ما هي الأصناف الأكثر طلباً بالنسبة لك؟</h2>'+
-      '<p class="card__sub">اختار حتى ٣ أصناف '+(voted?'— تم تسجيل تصويتك بالفعل، شكراً لك':'')+'</p>'+
+      '<p class="card__sub">اختر حتى ٣ أصناف '+(voted?'— تم تسجيل تصويتك بالفعل، شكراً لك':'')+'</p>'+
       '<form id="pollForm">'+opts.map(o=>'<label class="opt"><input type="checkbox" name="vote" value="'+o.id+'" '+(voted?'disabled':'')+'>'+
         (hasImg(o.img)?'<img src="'+esc(imgOf(o.img))+'" alt="">':'<span class="ph ph--sm">'+ico('utensils')+'</span>')+'<span class="opt__n">'+esc(o.name)+'</span>'+
         '<span style="font-size:12px;color:var(--muted)">'+money(o.price)+' ج.م</span></label>').join('')+
@@ -723,7 +722,7 @@ function viewPoll(el){
       (total?sorted.map(o=>{const v=p.votes[o.id]||0,pc=Math.round(v/total*100);
         return '<div class="bar"><div class="bar__top"><span style="color:var(--navy-800)">'+esc(o.name)+'</span><span>'+pc+'% · '+v+'</span></div>'+
         '<div class="bar__track"><div class="bar__fill" style="width:'+pc+'%"></div></div></div>';}).join('')
-        :'<div class="cart-empty">لسه مفيش تصويتات — كن أول من يصوّت</div>')+'</div>'+
+        :'<div class="cart-empty">لا توجد تصويتات بعد — كن أول من يصوّت</div>')+'</div>'+
       '<div class="panel"><div class="panel__head"><h3>'+ico('note')+'اقتراحات الموظفين</h3></div>'+
       (p.suggestions.length?p.suggestions.slice(0,6).map(sg=>'<div class="sugg">'+ico('sparkle')+'<div>'+esc(sg.text)+
         '<time>'+new Date(sg.ts).toLocaleDateString('ar-EG')+'</time></div></div>').join('')
@@ -732,8 +731,8 @@ function viewPoll(el){
   const pf=$('#pollForm');
   if(pf)pf.onsubmit=e=>{e.preventDefault();
     const ids=$$('input[name="vote"]:checked').map(i=>i.value);
-    if(!ids.length){toast('اختار صنف واحد على الأقل');return;}
-    if(ids.length>3){toast('اختار ٣ أصناف كحد أقصى');return;}
+    if(!ids.length){toast('يرجى اختيار صنف واحد على الأقل');return;}
+    if(ids.length>3){toast('الحد الأقصى ٣ أصناف');return;}
     (async()=>{try{await Api.vote(ids);await refresh();
       toast('تم تسجيل تصويتك، شكراً لك');viewPoll($('#app'));}
       catch(e){toast(e.message||'تعذّر تسجيل التصويت');}})();};
@@ -747,7 +746,7 @@ function viewPoll(el){
 function viewContact(el){
   const s=Api.settings();
   el.innerHTML='<section class="phero">'+pheroBG()+
-    '<div class="phero__in"><h1>تواصل معنا</h1><p>إحنا هنا لأي استفسار أو اقتراح</p></div></section>'+
+    '<div class="phero__in"><h1>تواصل معنا</h1><p>نحن هنا لأي استفسار أو اقتراح</p></div></section>'+
   '<div class="wrap"><div class="contact-grid">'+
     '<div class="card"><h2 style="font-size:18px">بيانات الكافتيريا</h2>'+
       '<div style="margin-top:8px">'+
@@ -757,11 +756,11 @@ function viewContact(el){
       '<div class="c-item"><div class="c-item__ico">'+ico('clock')+'</div><div><b>ساعات العمل</b><span dir="ltr">'+esc(s.hours)+'</span></div></div>'+
       '<div class="c-item"><div class="c-item__ico">'+ico('tray')+'</div><div><b>وقت الفطار والغداء</b><span dir="ltr">'+esc(s.breakfast)+' — '+esc(s.lunch)+'</span></div></div>'+
       '</div></div>'+
-    '<div class="card"><h2>أرسل لنا رسالة</h2><p class="card__sub">هنتواصل معاك في أقرب وقت</p>'+
+    '<div class="card"><h2>أرسل لنا رسالة</h2><p class="card__sub">سنتواصل معك في أقرب وقت</p>'+
       '<form id="contactForm"><div class="field-row">'+
-        '<div class="field"><label>الاسم <span class="req">*</span></label><input class="input" name="cname" placeholder="اسمك"></div>'+
+        '<div class="field"><label>الاسم <span class="req">*</span></label><input class="input" name="cname" placeholder="الاسم"></div>'+
         '<div class="field"><label>رقم الموبايل</label><input class="input" name="cphone" placeholder="01xxxxxxxxx"></div></div>'+
-        '<div class="field"><label>الرسالة <span class="req">*</span></label><textarea class="input" name="cmsg" placeholder="اكتب رسالتك"></textarea></div>'+
+        '<div class="field"><label>الرسالة <span class="req">*</span></label><textarea class="input" name="cmsg" placeholder="اكتب رسالتك هنا"></textarea></div>'+
         '<button class="btn btn--blue" type="submit">إرسال الرسالة</button></form>'+
       '<div class="map-card" style="margin-top:22px"><div class="map-card__grid"></div>'+
         '<div><div class="map-card__pin">'+ico('pin')+'</div><b>'+esc(s.address)+'</b>'+
@@ -770,7 +769,7 @@ function viewContact(el){
   const f=$('#contactForm');
   if(f)f.onsubmit=e=>{e.preventDefault();
     const n=f.cname.value.trim(),m=f.cmsg.value.trim();
-    if(!n||!m){toast('اكتب اسمك ورسالتك');return;}
+    if(!n||!m){toast('يرجى كتابة الاسم والرسالة');return;}
     (async()=>{try{await Api.sendMessage({name:n,phone:f.cphone.value.trim(),msg:m});
       toast('تم إرسال رسالتك، شكراً لك');f.reset();}
       catch(err){toast(err.message||'تعذّر إرسال الرسالة');}})();};
@@ -841,7 +840,7 @@ function renderAdminPanel(){
 function statsHTML(){
   const st=ADMIN_DATA.stats||{};
   return '<div class="stat-row">'+
-    '<div class="stat"><div class="stat__ico">'+ico('list')+'</div><b>'+(st.todayCount||0)+'</b><span>طلبات النهارده</span></div>'+
+    '<div class="stat"><div class="stat__ico">'+ico('list')+'</div><b>'+(st.todayCount||0)+'</b><span>طلبات اليوم</span></div>'+
     '<div class="stat"><div class="stat__ico">'+ico('chart')+'</div><b>'+money(st.todayTotal||0)+'</b><span>إجمالي اليوم (ج.م)</span></div>'+
     '<div class="stat"><div class="stat__ico">'+ico('box')+'</div><b>'+(st.orders||0)+'</b><span>كل الطلبات</span></div>'+
     '<div class="stat"><div class="stat__ico">'+ico('wallet')+'</div><b>'+money(st.revenue||0)+'</b><span>إجمالي المبيعات (ج.م)</span></div></div>';
@@ -853,23 +852,23 @@ function dishTotalsCard(){
   const todayQty=today.reduce((s,x)=>s+x.qty,0);
   const rows=all.slice().sort((a,b)=>(tmap[b.name]||0)-(tmap[a.name]||0)||b.qty-a.qty);
   const dayLabel=new Date().toLocaleDateString('ar-EG',{day:'2-digit',month:'long'});
-  return '<div class="card"><div class="panel__head"><h3>'+ico('box')+'عدد الأطباق المحجوزة النهاردة</h3>'+
+  return '<div class="card"><div class="panel__head"><h3>'+ico('box')+'عدد الأطباق المحجوزة اليوم</h3>'+
     '<span style="font-size:12px;color:var(--muted)">'+todayQty+' طبق · '+dayLabel+'</span></div>'+
     '<div class="tot-list">'+
     rows.map(x=>'<div class="tot-row"><span class="tot-name">'+esc(x.name)+'</span>'+
-      '<span class="tot-nums"><b style="font-size:17px">'+(tmap[x.name]||0)+'</b> النهاردة</span>'+
+      '<span class="tot-nums"><b style="font-size:17px">'+(tmap[x.name]||0)+'</b> اليوم</span>'+
       '<span class="tot-money">الإجمالي '+x.qty+' · '+money(x.revenue)+' ج.م</span></div>').join('')+
     '</div></div>';
 }
 function adminOrders(){
   const orders=ADMIN_DATA.orders||[];
   if(!orders.length)return '<div class="apanel__head"><div><h2>الطلبات</h2><p>لا توجد طلبات مسجلة بعد</p></div></div>'+statsHTML()+
-    '<div class="card"><div class="empty">'+ico('list')+'<b>مفيش طلبات لسه</b><span>أول ما موظف يعمل طلب من تليفونه هيظهر هنا على طول</span></div></div>';
+    '<div class="card"><div class="empty">'+ico('list')+'<b>لا توجد طلبات بعد</b><span>سيظهر الطلب هنا فور تسجيله من أحد الموظفين</span></div></div>';
   const totals=orders.reduce((s,o)=>s+o.total,0);
-  return '<div class="apanel__head"><div><h2>الطلبات</h2><p>'+orders.length+' طلب — إجمالي '+money(totals)+' ج.م — بتتحدّث لحظياً من أي جهاز</p></div>'+
+  return '<div class="apanel__head"><div><h2>الطلبات</h2><p>'+orders.length+' طلب — إجمالي '+money(totals)+' ج.م — تُحدَّث لحظياً من أي جهاز</p></div>'+
     '<button class="btn btn--ghost btn--sm" id="reloadAdmin">'+ico('eye')+'تحديث</button></div>'+statsHTML()+
   dishTotalsCard()+
-  '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الموظف</th><th>التربيزة</th><th>الأصناف</th><th>الإجمالي</th><th>الحالة</th><th></th></tr></thead><tbody>'+
+  '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الموظف</th><th>الطاولة</th><th>الأصناف</th><th>الإجمالي</th><th>الحالة</th><th></th></tr></thead><tbody>'+
     orders.map(o=>'<tr><td><b style="color:var(--navy-800)">'+esc(o.no)+'</b><div style="font-size:11px;color:var(--muted)">'+esc(o.stamp||'')+'</div></td>'+
       '<td>'+esc(o.name)+'<div style="font-size:11px;color:var(--muted)">#'+esc(o.emp)+'</div></td>'+
       '<td>'+(o.tableNo?('<b style="color:var(--navy-800)">'+o.tableNo+'</b><div style="font-size:11px;color:var(--muted)">٤ أفراد</div>'):'—')+'</td>'+
@@ -883,17 +882,17 @@ function adminOrders(){
 function adminReports(){
   const st=ADMIN_DATA.stats||{}, top=ADMIN_DATA.top||[];
   const max=Math.max(1,...top.map(t=>t.qty));
-  return '<div class="apanel__head"><div><h2>التقارير</h2><p>الأكثر طلباً وإجمالي اليوم — بيتحدّث مع كل طلب جديد</p></div></div>'+
+  return '<div class="apanel__head"><div><h2>التقارير</h2><p>الأكثر طلباً وإجمالي اليوم — يُحدَّث مع كل طلب جديد</p></div></div>'+
     statsHTML()+
     '<div class="card"><div class="panel__head"><h3>'+ico('chart')+'الأصناف الأكثر طلباً</h3><span style="font-size:12px;color:var(--muted)">من كل الطلبات</span></div>'+
       (top.length?top.map(t=>{const pc=Math.round(t.qty/max*100);
         return '<div class="bar"><div class="bar__top"><span style="color:var(--navy-800)">'+esc(t.name)+'</span>'+
         '<span>'+t.qty+' طلب · '+money(t.revenue)+' ج.م</span></div>'+
         '<div class="bar__track"><div class="bar__fill" style="width:'+pc+'%"></div></div></div>';}).join('')
-        :'<div class="cart-empty">لسه مفيش طلبات كفاية لعمل تقرير</div>')+'</div>'+
+        :'<div class="cart-empty">لا توجد طلبات كافية لإعداد تقرير</div>')+'</div>'+
     '<div class="card"><div class="panel__head"><h3>'+ico('wallet')+'ملخص</h3></div>'+
-      '<div class="summary-line"><span>طلبات النهارده</span><b>'+(st.todayCount||0)+'</b></div>'+
-      '<div class="summary-line"><span>إجمالي النهارده</span><b>'+money(st.todayTotal||0)+' ج.م</b></div>'+
+      '<div class="summary-line"><span>طلبات اليوم</span><b>'+(st.todayCount||0)+'</b></div>'+
+      '<div class="summary-line"><span>إجمالي اليوم</span><b>'+money(st.todayTotal||0)+' ج.م</b></div>'+
       '<div class="summary-line"><span>إجمالي كل الطلبات</span><b>'+money(st.revenue||0)+' ج.م</b></div>'+
       '<div class="summary-line"><span>أصوات الاستطلاع</span><b>'+(st.votes||0)+'</b></div>'+
       '<div class="summary-line"><span>رسائل تواصل معنا</span><b>'+(st.messages||0)+'</b></div></div>';
@@ -910,13 +909,13 @@ function adminItems(){
       '<div class="field"><label>ملصق (اختياري)</label><input class="input" name="tag" value="'+esc(cur?cur.tag||'':'')+'" placeholder="مثال: الأكثر طلباً"></div>'+
       '<div class="field full"><label>الوصف</label><input class="input" name="desc" value="'+esc(cur?cur.description||'':'')+'" placeholder="مكونات الصنف"></div>'+
       '<div class="field full"><label>صورة الصنف</label>'+
-        photoBox('img',cur?cur.img:'','من الموبايل أو الكمبيوتر — الصورة دي اللي بتظهر في المنيو وفي صفحة طبق اليوم')+
+        photoBox('img',cur?cur.img:'','من الهاتف المحمول أو الكمبيوتر — تظهر هذه الصورة في قائمة الطعام وصفحة طبق اليوم')+
       '</div>'+
       '<div class="full" style="display:flex;gap:10px"><button class="btn btn--blue" type="submit">'+(cur?'حفظ التعديلات':'إضافة الصنف')+'</button>'+
       (cur?'<button class="btn btn--ghost" type="button" id="cancelEdit">إلغاء</button>':'')+'</div>'+
     '</form></div>'+
   '<div class="card"><div class="panel__head"><h3>'+ico('list')+'الأقسام</h3></div>'+
-    '<p class="card__sub">إخفاء قسم بيخفيه من القائمة والصفحة الرئيسية، والأصناف اللي جواه تختفي معاه.</p>'+
+    '<p class="card__sub">إخفاء القسم يخفيه من القائمة والصفحة الرئيسية، وتختفي معه أصنافه.</p>'+
     (ADMIN_CATS.length?ADMIN_CATS:CATS).map(c=>{
       const on=c.active!==false;
       const n=(ADMIN_DATA.items||Api.items()).filter(i=>i.cat===c.id).length;
@@ -944,7 +943,7 @@ function adminToday(){
     return '<div class="day-edit"><div class="day-edit__head"><b>الخانة '+idx+'</b>'+
       (hasImg(s.img)?'<img src="'+esc(imgOf(s.img))+'" alt="">':'')+
       '<span style="display:flex;gap:8px;align-items:center;margin-inline-start:auto">'+
-        '<small style="font-size:12px;color:var(--muted)">'+(filled?(on?'ظاهر في السايت':'مخفي'):'فاضية — مش هتظهر')+'</small>'+
+        '<small style="font-size:12px;color:var(--muted)">'+(filled?(on?'ظاهر في الموقع':'مخفي'):'فارغة — لن تظهر')+'</small>'+
         '<button type="button" class="switch'+(on?' on':'')+'" data-slotsave="'+idx+'" aria-label="إظهار أو إخفاء الخانة"></button>'+
       '</span></div>'+
       '<div class="form-grid">'+
@@ -953,19 +952,19 @@ function adminToday(){
           slotCats.map(c=>'<option value="'+c.id+'"'+(s.cat===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></div>'+
         '<div class="field"><label>السعر (ج.م)</label><input class="input" name="s'+idx+'price" type="number" min="0" step="1" value="'+(s.price==null?'':s.price)+'" placeholder="0"></div>'+
         '<div class="field"><label>الوصف — اختياري</label><input class="input" name="s'+idx+'desc" value="'+esc(s.desc||'')+'" placeholder="مكونات أو أي تفاصيل"></div>'+
-        '<div class="field full"><label>الصورة — اختياري</label>'+photoBox('s'+idx+'img',s.img,'من الموبايل أو الكمبيوتر')+'</div>'+
+        '<div class="field full"><label>الصورة — اختياري</label>'+photoBox('s'+idx+'img',s.img,'من الهاتف المحمول أو الكمبيوتر')+'</div>'+
       '</div></div>';};
-  return '<div class="apanel__head"><div><h2>طبق اليوم</h2><p>أصناف النهاردة اللي بتظهر في صفحة طبق اليوم</p></div></div>'+
+  return '<div class="apanel__head"><div><h2>طبق اليوم</h2><p>أصناف اليوم التي تظهر في صفحة طبق اليوم</p></div></div>'+
   '<div class="card"><form id="slotsForm">'+
-    '<div class="panel__head"><h3>'+ico('utensils')+'أصناف النهاردة — أربع خانات</h3></div>'+
-    '<p class="card__sub">ضيفي في كل خانة صنف من عندك: الاسم، القسم، السعر، والصورة. اللي تسيبيه فاضي مش هيظهر في السايت، وكل خانة ليها زرار إظهار وإخفاء.</p>'+
+    '<div class="panel__head"><h3>'+ico('utensils')+'أصناف اليوم — أربع خانات</h3></div>'+
+    '<p class="card__sub">أضف في كل خانة صنفاً: الاسم، والقسم، والسعر، والصورة. الخانة التي تُترك فارغة لا تظهر في الموقع، ولكل خانة زر إظهار وإخفاء.</p>'+
     '<div class="days-edit">'+[1,2,3,4].map(slotBlock).join('')+'</div>'+
-    '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف النهاردة</button></form></div>'+
-  '<div class="card"><div class="panel__head"><h3>'+ico('star')+'الطبق المميز (بيظهر في الصفحة الرئيسية)</h3></div>'+
+    '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف اليوم</button></form></div>'+
+  '<div class="card"><div class="panel__head"><h3>'+ico('star')+'الطبق المميز (يظهر في الصفحة الرئيسية)</h3></div>'+
     '<form id="todayForm" class="form-grid">'+
     '<div class="field"><label>اختر الصنف</label><select name="itemId">'+items.map(i=>'<option value="'+i.id+'"'+(t.itemId===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('')+'</select></div>'+
     '<div class="field"><label>السعر المعروض (ج.م)</label><input class="input" name="price" type="number" min="0" value="'+t.price+'"></div>'+
-    '<div class="field full"><label>صورة الطبق</label>'+photoBox('img',t.img,'من الموبايل أو الكمبيوتر — بتظهر في الرئيسية وصفحة طبق اليوم')+'</div>'+
+    '<div class="field full"><label>صورة الطبق</label>'+photoBox('img',t.img,'من الهاتف المحمول أو الكمبيوتر — تظهر في الصفحة الرئيسية وصفحة طبق اليوم')+'</div>'+
     '<div class="field full"><label>اسم الطبق على الصفحة</label><input class="input" name="title" value="'+esc(t.title||'')+'"></div>'+
     '<div class="field full"><label>وصف الطبق</label><textarea class="input" name="desc">'+esc(t.desc||'')+'</textarea></div>'+
     '<div class="full"><button class="btn btn--blue" type="submit">حفظ طبق اليوم</button></div></form></div>'+
@@ -993,11 +992,11 @@ function adminPoll(){
   const total=p.total||0;
   const rows=(p.options||[]).slice().sort((a,b)=>b.votes-a.votes);
   const sugg=ADMIN_DATA.suggestions||[];
-  return '<div class="apanel__head"><div><h2>نتائج الاستطلاع</h2><p>'+total+' صوت · '+sugg.length+' اقتراح — بيتجمّع من كل الأجهزة</p></div></div>'+
+  return '<div class="apanel__head"><div><h2>نتائج الاستطلاع</h2><p>'+total+' صوت · '+sugg.length+' اقتراح — يُجمَع من جميع الأجهزة</p></div></div>'+
   '<div class="card">'+(rows.length?rows.map(r=>{const pc=total?Math.round(r.votes/total*100):0;
     return '<div class="bar"><div class="bar__top"><span style="color:var(--navy-800)">'+esc(r.name||r.item_id)+'</span><span>'+pc+'% · '+r.votes+' صوت</span></div>'+
     '<div class="bar__track"><div class="bar__fill" style="width:'+pc+'%"></div></div></div>';}).join('')
-    :'<div class="cart-empty">لسه مفيش تصويتات</div>')+'</div>'+
+    :'<div class="cart-empty">لا توجد تصويتات بعد</div>')+'</div>'+
   '<div class="card"><div class="panel__head"><h3>اقتراحات الموظفين</h3></div>'+
     (sugg.length?sugg.map(sg=>'<div class="sugg">'+ico('sparkle')+'<div>'+esc(sg.text)+
       '<time>'+new Date(sg.ts).toLocaleString('ar-EG')+'</time></div></div>').join('')
@@ -1018,7 +1017,7 @@ function adminSettings(){
     f('hours','ساعات العمل',s.hours)+f('breakfast','وقت الفطار',s.breakfast)+
     f('lunch','وقت الغداء',s.lunch)+f('phone','الهاتف',s.phone)+
     f('email','البريد الإلكتروني',s.email)+f('address','العنوان',s.address)+
-    '<div class="field full"><label>صورة الغلاف (الخلفية)</label>'+photoBox('heroImg',s.heroImg,'الخلفية اللي في كل الصفحات')+'</div>'+
+    '<div class="field full"><label>صورة الغلاف (الخلفية)</label>'+photoBox('heroImg',s.heroImg,'الخلفية الظاهرة في جميع الصفحات')+'</div>'+
     '<div class="full"><button class="btn btn--blue" type="submit">حفظ الإعدادات</button></div></form></div>'+
   '<div class="card"><div class="panel__head"><h3>'+ico('lock')+'تغيير كلمة المرور</h3></div>'+
     '<form id="passForm" class="form-grid">'+
@@ -1026,7 +1025,7 @@ function adminSettings(){
       '<div class="field"><label>كلمة المرور الجديدة (٦ حروف على الأقل)</label><input class="input" name="next" type="password" autocomplete="new-password"></div>'+
       '<div class="full"><button class="btn btn--ghost" type="submit">تغيير كلمة المرور</button></div></form></div>'+
   '<div class="card"><div class="panel__head"><h3>نسخة احتياطية</h3></div>'+
-    '<p class="card__sub">كل البيانات في قاعدة بيانات SQLite على السيرفر. تقدر تنزّل نسخة JSON كاملة في أي وقت.</p>'+
+    '<p class="card__sub">تُحفظ جميع البيانات في قاعدة بيانات SQLite على الخادم، ويمكن تنزيل نسخة JSON كاملة في أي وقت.</p>'+
     '<a class="btn btn--ghost btn--sm" href="/api/admin/export">'+ico('download')+'تنزيل نسخة JSON</a></div>';
 }
 function bindAdmin(){
@@ -1043,7 +1042,7 @@ function bindAdmin(){
   if(slf)slf.onsubmit=async e=>{e.preventDefault();
     const slots=[1,2,3,4].map(idx=>slotFormData(slf,idx));
     const btn=slf.querySelector('button[type=submit]');btn.disabled=true;
-    try{await Api.setTodaySlots({slots});await refreshAdmin();renderAdminPanel();toast('تم حفظ أصناف النهاردة');}
+    try{await Api.setTodaySlots({slots});await refreshAdmin();renderAdminPanel();toast('تم حفظ أصناف اليوم');}
     catch(err){toastErr(err.message||'تعذّر الحفظ');}
     finally{btn.disabled=false;}};
   $$('[data-slotsave]').forEach(b=>b.onclick=async()=>{
@@ -1054,14 +1053,14 @@ function bindAdmin(){
     payload.active=!(cur.active!==false);
     b.disabled=true;
     try{await Api.setTodaySlots({slots:[payload]});await refreshAdmin();renderAdminPanel();
-      toast(!payload.active?'الخانة مخفية من السايت':(payload.title?'الخانة ظاهرة في السايت':'اكتبي اسم الصنف الأول عشان تظهر'));}
+      toast(!payload.active?'تم إخفاء الخانة من الموقع':(payload.title?'تم إظهار الخانة في الموقع':'يرجى كتابة اسم الصنف أولاً ليظهر'));}
     catch(err){toastErr(err.message||'تعذّر التحديث');b.disabled=false;}});
   const ifm=$('#itemForm');
   if(ifm)ifm.onsubmit=async e=>{e.preventDefault();
     const d=new FormData(ifm);
     const data={name:(d.get('name')||'').trim(),cat:d.get('cat'),price:Number(d.get('price'))||0,
       desc:d.get('desc')||'',img:d.get('img'),tag:d.get('tag')||''};
-    if(!data.name){toastErr('اكتب اسم الصنف');return;}
+    if(!data.name){toastErr('يرجى كتابة اسم الصنف');return;}
     const btn=ifm.querySelector('button[type=submit]');btn.disabled=true;
     try{
       if(editing){await Api.updateItem(editing,data);editing=null;toast('تم تحديث الصنف');}
@@ -1072,7 +1071,7 @@ function bindAdmin(){
   const ce=$('#cancelEdit');if(ce)ce.onclick=()=>{editing=null;renderAdminPanel();};
   $$('[data-edit]').forEach(b=>b.onclick=()=>{editing=b.dataset.edit;renderAdminPanel();});
   $$('[data-del]').forEach(b=>b.onclick=async()=>{
-    if(!confirm('حذف الصنف نهائياً؟'))return;
+    if(!confirm('هل تريد حذف الصنف نهائياً؟'))return;
     try{await Api.removeItem(b.dataset.del);await refreshAdmin();renderAdminPanel();toast('تم حذف الصنف');}
     catch(err){toastErr(err.message||'تعذّر الحذف');}});
   $$('[data-togglecat]').forEach(b=>b.onclick=async()=>{
@@ -1106,7 +1105,7 @@ function bindAdmin(){
     try{await Api.setOrderStatus(s.dataset.status,s.value);await refreshAdmin();renderAdminPanel();toast('تم تحديث حالة الطلب');}
     catch(err){toastErr(err.message||'تعذّر التحديث');}});
   $$('[data-delorder]').forEach(b=>b.onclick=async()=>{
-    if(!confirm('حذف الطلب؟'))return;
+    if(!confirm('هل تريد حذف الطلب؟'))return;
     try{await Api.removeOrder(b.dataset.delorder);await refreshAdmin();renderAdminPanel();toast('تم حذف الطلب');}
     catch(err){toastErr(err.message||'تعذّر الحذف');}});
   const sf=$('#setForm');
@@ -1128,7 +1127,7 @@ function bindAdmin(){
     if(ADMIN)await refreshAdmin();
   }catch(e){
     $('#app').innerHTML='<div class="wrap"><div class="sec"><div class="empty">'+ico('alert')+
-      '<b>تعذّر الاتصال بالسيرفر</b><span>اتأكد إن السيرفر شغّال، وبعدين حدّث الصفحة.</span></div></div></div>';
+      '<b>تعذّر الاتصال بالخادم</b><span>يرجى التأكد من تشغيل الخادم، ثم إعادة تحميل الصفحة.</span></div></div></div>';
     return;
   }
   renderShell();
