@@ -141,7 +141,7 @@ let CATS=[
    the server. Every change goes through the REST API, then the snapshot is
    refreshed, so what you see is what the database holds. */
 const API_BASE='/api';
-let DB={settings:{},items:[],categories:[],weekly:[],today:{},tables:{tables:[],open:true,cutoff:'08:30',booked:0,total:50},poll:{options:[],votes:{},total:0,voted:false,suggestions:[]}};
+let DB={settings:{},items:[],categories:[],weekly:[],today:{},todaySlots:[],tables:{tables:[],open:true,cutoff:'08:30',booked:0,total:50},poll:{options:[],votes:{},total:0,voted:false,suggestions:[]}};
 let ADMIN_DATA={orders:[],messages:[],suggestions:[],stats:{},top:[],poll:{options:[],total:0}};
 let ADMIN=false;
 const CART_KEY='aio_cart_v1';
@@ -166,6 +166,7 @@ async function refresh(){
   DB.categories=d.categories||[];
   DB.weekly=d.weekly||[];
   DB.today=d.today||{};
+  DB.todaySlots=d.todaySlots||[];
   DB.tables=d.tables||{tables:[],open:true,cutoff:'08:30',booked:0,total:50};
   const p=d.poll||{options:[],total:0};
   const votes={};let total=0;
@@ -183,6 +184,7 @@ async function refreshAdmin(){
   if(d.items)DB.items=d.items;
   if(d.categories&&d.categories.length)ADMIN_CATS=d.categories;
   if(d.today)DB.today=d.today;
+  if(d.todaySlots)DB.todaySlots=d.todaySlots;
   if(d.weekly)DB.weekly=d.weekly;
   if(d.settings)DB.settings=d.settings;
   if(d.categories&&d.categories.length)CATS=d.categories;
@@ -200,6 +202,13 @@ const Api={
   settings(){return DB.settings||{};},
   items(){return DB.items||[];},
   item(id){return (DB.items||[]).find(i=>i.id===id);},
+  todaySlots(){return DB.todaySlots||[];},
+  /* a cart line is either a menu dish or one of the four «طبق اليوم» slots she wrote */
+  line(id){const it=this.item(id);if(it)return{id:it.id,name:it.name,price:it.price,img:it.img};
+    const m=/^slot-(\d+)$/.exec(String(id||''));
+    if(m){const s=(DB.todaySlots||[]).find(x=>Number(x.idx)===Number(m[1]));
+      if(s&&String(s.title||'').trim())return{id:'slot-'+s.idx,name:s.title,price:Number(s.price)||0,img:s.img};}
+    return null;},
   today(){return DB.today||{};},
   tables(){return DB.tables||{tables:[],open:true,cutoff:'08:30',booked:0,total:50};},
   weekly(){return DB.weekly||[];},
@@ -231,9 +240,9 @@ const Api={
   async sendMessage(m){return req('/messages',{method:'POST',body:JSON.stringify(m)});},
 
   /* ---- cart ---- */
-  cart(){return readCart().map(c=>{const it=this.item(c.id);return it?{id:c.id,name:it.name,price:it.price,img:it.img,qty:c.qty}:null;}).filter(Boolean);},
+  cart(){return readCart().map(c=>{const it=this.line(c.id);return it?{id:c.id,name:it.name,price:it.price,img:it.img,qty:c.qty}:null;}).filter(Boolean);},
   cartCount(){return readCart().reduce((s,c)=>s+c.qty,0);},
-  cartTotal(){return readCart().reduce((s,c)=>{const it=this.item(c.id);return s+(it?it.price*c.qty:0);},0);},
+  cartTotal(){return readCart().reduce((s,c)=>{const it=this.line(c.id);return s+(it?it.price*c.qty:0);},0);},
   addToCart(id,q){const c=readCart();const l=c.find(x=>x.id===id);if(l)l.qty+=q||1;else c.push({id,qty:q||1});writeCart(c);},
   setQty(id,q){let c=readCart();const l=c.find(x=>x.id===id);if(!l)return;l.qty=q;if(l.qty<=0)c=c.filter(x=>x.id!==id);writeCart(c);},
   clearCart(){writeCart([]);},
@@ -257,7 +266,9 @@ function cartBadge(){
   const fab=$('#fabCount');if(fab){fab.textContent=n;fab.style.display=n?'inline-block':'none';}
 }
 function addToCart(id,btn){
-  const it=Api.item(id);if(!it||!it.active)return;
+  const menuItem=Api.item(id);
+  if(menuItem&&!menuItem.active)return;
+  const it=Api.line(id);if(!it)return;
   Api.addToCart(id,1);cartBadge();renderCartPanels();
   if(btn){btn.classList.add('on');setTimeout(()=>btn.classList.remove('on'),700);}
   toast('تمت إضافة '+it.name+' إلى السلة');
@@ -349,7 +360,7 @@ function viewHome(el){
       '<h1>كافتيريا الشركة</h1>'+
       '<p class="hero__sub">أكل لذيذ .. طاقة أفضل</p>'+
       '<div class="hero__cta"><a class="btn btn--gold btn--lg" href="#/today">اطلب من طبق اليوم</a>'+
-        '<a class="btn btn--ghost btn--lg" href="#/menu" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">شوف المنيو</a></div>'+
+        '<a class="btn btn--ghost btn--lg" href="#/menu" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">المنيو</a></div>'+
       '<div class="hero__feats">'+
         '<span class="feat-chip">'+ico('smile')+'مذاق مميز</span>'+
         '<span class="feat-chip">'+ico('leaf')+'مكونات صحية</span>'+
@@ -398,19 +409,26 @@ function viewHome(el){
     '<a class="btn btn--ghost" href="#/poll">شاركنا رأيك</a></div></div></section>';
 }
 
-/* ---------- the four «طبق اليوم» slots ---------- */
-const SLOT_DEFS=[
- {key:'main',cat:'main',label:'طبق رئيسي',icon:'utensils'},
- {key:'sandwiches',cat:'sandwiches',label:'سندوتشات',icon:'sand'},
- {key:'desserts',cat:'desserts',label:'حلويات',icon:'cake'},
- {key:'drinks',cat:'drinks',label:'مشروبات',icon:'drink'},
-];
-function slotState(){
-  let v={};
-  try{v=JSON.parse(Api.settings().todaySlots||'{}');}catch(e){v={};}
-  const o={};SLOT_DEFS.forEach(sd=>{o[sd.key]=v[sd.key]!==false;});return o;
-}
+/* ---------- the four «طبق اليوم» slots: free text she writes in the admin ---------- */
 function orderOpen(){return !!Api.tables().open;}
+function todaySlotList(){return (Api.todaySlots()||[]).filter(s=>String(s.title||'').trim()&&s.active!==false);}
+function slotCard(s,open){
+  const id='slot-'+s.idx,inCart=Api.cart().find(c=>c.id===id),canOrder=open&&s.price!=null;
+  const catName=((typeof CATS!=='undefined'?CATS:[])||[]).find(c=>c.id===s.cat);
+  return '<article class="dish">'+
+    '<div class="dish__img">'+picOr(s.img,s.title)+
+      (catName?'<span class="tag">'+esc(catName.name)+'</span>':'')+'</div>'+
+    '<div class="dish__body"><div class="dish__name">'+esc(s.title)+'</div>'+
+      (String(s.desc||'').trim()?'<div class="dish__desc">'+esc(s.desc)+'</div>':'')+
+      '<div class="dish__foot">'+(s.price!=null?'<span class="price">'+money(s.price)+' <small>ج.م</small></span>':'<span></span>')+
+      (canOrder?'<button class="add'+(inCart?' on':'')+'" data-add="'+id+'" aria-label="أضف '+esc(s.title)+'">'+(inCart?ico('check'):ico('plus'))+'</button>':'')+
+      '</div></div></article>';
+}
+function todaySlotsHTML(open){
+  const list=todaySlotList();
+  if(!list.length)return '<div class="empty">'+ico('chef')+'<b>لسه مفيش أصناف النهاردة</b><span>تتحدد من لوحة التحكم ← طبق اليوم</span></div>';
+  return '<div class="items">'+list.map(s=>slotCard(s,open)).join('')+'</div>';
+}
 
 /* ---------- menu: a display menu only, no ordering from here ---------- */
 let menuState={cat:'all',q:''};
@@ -499,7 +517,7 @@ function bindSide(){
     const id=b.dataset.id,cur=(Api.cart().find(c=>c.id===id)||{qty:0}).qty;
     Api.setQty(id,b.dataset.qty==='+'?cur+1:cur-1);renderCartPanels();
     if($('#menuList'))renderMenuList();
-    if($('#todayList'))renderTodayItems();
+    if($('#todayItems'))renderTodayItems();
   };});
 }
 function cartAside(){
@@ -531,7 +549,8 @@ function viewToday(el){
   '<div class="wrap">'+
     (open?'':'<div class="closed-banner">'+ico('clock')+'<div><b>الحجز والدفع نقداً لحد '+esc(tb.cutoff)+' صباحاً</b>'+
       '<span>الحجز اتقفل النهاردة — الأصناف معروضة للعرض بس، والحجز بيفتح تاني بكرة الصبح.</span></div></div>')+
-    '<div class="menu-shell"><div id="todayItems">'+todaySlotsHTML(Api.items().filter(i=>i.active),slotState(),open)+'</div>'+cartAside()+'</div>'+
+    '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>النهاردة في الكافتيريا</h2><p>الأصناف اللي بتقدمها الكافتيريا النهاردة — اختار واحجز تربيزتك</p></div></div>'+
+    '<div class="menu-shell"><div id="todayItems">'+todaySlotsHTML(open)+'</div>'+cartAside()+'</div>'+
     '<div class="sec sec--tight">'+
       '<div class="sec__head sec__head--start"><h2>وجبات الأسبوع</h2><p>من الأحد إلى الخميس .. قائمة مختلفة كل يوم</p></div>'+
       '<div class="week-grid">'+w.map(d=>'<a class="wday" href="#/weekly"><div class="wday__head">'+esc(d.day)+'</div>'+
@@ -546,20 +565,9 @@ function viewToday(el){
   $$('[data-close-sheet]').forEach(b=>b.onclick=()=>{$('#cartSheet').classList.remove('open');document.body.classList.remove('lock');});
   bindSide();cartBadge();
 }
-function todaySlotsHTML(items,slots,open){
-  const shown=SLOT_DEFS.filter(sd=>slots[sd.key]);
-  if(!shown.length)return '<div class="empty">'+ico('chef')+'<b>مفيش أقسام ظاهرة في طبق اليوم</b><span>تظهرها من لوحة التحكم ← طبق اليوم</span></div>';
-  return shown.map(sd=>{
-    const arr=items.filter(i=>i.cat===sd.cat);
-    return '<div class="slot"><div class="slot__head">'+ico(sd.icon)+'<h3>'+esc(sd.label)+'</h3><span class="slot__line"></span>'+
-      '<span class="slot__n">'+arr.length+'</span></div>'+
-      (arr.length?'<div class="items">'+arr.map(orderCard).join('')+'</div>'
-        :'<div class="slot__empty">'+ico('info')+'<span>مفيش أصناف في القسم ده دلوقتي — ضيفي أصناف من لوحة التحكم.</span></div>')+'</div>';
-  }).join('');
-}
 function renderTodayItems(){
   const box=$('#todayItems');if(!box)return;
-  box.innerHTML=todaySlotsHTML(Api.items().filter(i=>i.active),slotState(),orderOpen());
+  box.innerHTML=todaySlotsHTML(orderOpen());
   bindSide();
 }
 
@@ -841,15 +849,16 @@ function statsHTML(){
 function dishTotalsCard(){
   const all=ADMIN_DATA.dishTotals||[],today=ADMIN_DATA.todayDishTotals||[];
   if(!all.length)return '';
-  const tmap={};today.forEach(t=>{tmap[t.name]=t.qty;});
-  const totalQty=all.reduce((s,x)=>s+x.qty,0);
-  return '<div class="card"><div class="panel__head"><h3>'+ico('box')+'عدد الأطباق المحجوزة</h3>'+
-    '<span style="font-size:12px;color:var(--muted)">'+totalQty+' طبق</span></div>'+
-    '<p class="card__sub">كل طبق متجمّع كعدد من كل الطلبات، والرقم الأول هو عدد النهاردة.</p>'+
+  const tmap={};today.forEach(t=>{tmap[t.name]=(tmap[t.name]||0)+t.qty;});
+  const todayQty=today.reduce((s,x)=>s+x.qty,0);
+  const rows=all.slice().sort((a,b)=>(tmap[b.name]||0)-(tmap[a.name]||0)||b.qty-a.qty);
+  const dayLabel=new Date().toLocaleDateString('ar-EG',{day:'2-digit',month:'long'});
+  return '<div class="card"><div class="panel__head"><h3>'+ico('box')+'عدد الأطباق المحجوزة النهاردة</h3>'+
+    '<span style="font-size:12px;color:var(--muted)">'+todayQty+' طبق · '+dayLabel+'</span></div>'+
     '<div class="tot-list">'+
-    all.map(x=>'<div class="tot-row"><span class="tot-name">'+esc(x.name)+'</span>'+
-      '<span class="tot-nums"><b>'+(tmap[x.name]||0)+'</b> النهاردة · <b>'+x.qty+'</b> الإجمالي</span>'+
-      '<span class="tot-money">'+money(x.revenue)+' ج.م</span></div>').join('')+
+    rows.map(x=>'<div class="tot-row"><span class="tot-name">'+esc(x.name)+'</span>'+
+      '<span class="tot-nums"><b style="font-size:17px">'+(tmap[x.name]||0)+'</b> النهاردة</span>'+
+      '<span class="tot-money">الإجمالي '+x.qty+' · '+money(x.revenue)+' ج.م</span></div>').join('')+
     '</div></div>';
 }
 function adminOrders(){
@@ -928,18 +937,32 @@ function adminItems(){
   '</tbody></table></div>';
 }
 function adminToday(){
-  const t=Api.today(),items=ADMIN_DATA.items||Api.items(),slots=slotState();
-  return '<div class="apanel__head"><div><h2>طبق اليوم</h2><p>الطبق اللي يظهر في الصفحة الرئيسية وصفحة طبق اليوم — يتغيّر يومياً</p></div></div>'+
-  '<div class="card"><div class="panel__head"><h3>'+ico('utensils')+'أصناف صفحة طبق اليوم</h3></div>'+
-    '<p class="card__sub">أربع خانات: طبق رئيسي، سندوتشات، حلويات، مشروبات. أي خانة تقفليها بتختفي من صفحة طبق اليوم على طول.</p>'+
-    SLOT_DEFS.map(sd=>{const on=slots[sd.key],n=items.filter(i=>i.cat===sd.cat).length;
-      return '<div class="summary-line" style="align-items:center"><span><b style="color:var(--navy-800)">'+esc(sd.label)+'</b>'+
-        ' <small style="color:var(--muted)">('+n+' صنف)</small></span>'+
-        '<span style="display:flex;gap:10px;align-items:center">'+
-        '<small style="color:var(--muted)">'+(on?'ظاهر':'مخفي')+'</small>'+
-        '<button class="switch'+(on?' on':'')+'" data-toggleslot="'+sd.key+'" aria-label="إظهار أو إخفاء '+esc(sd.label)+'"></button></span></div>';
-    }).join('')+'</div>'+
-  '<div class="card"><form id="todayForm" class="form-grid">'+
+  const t=Api.today(),items=ADMIN_DATA.items||Api.items(),slots=Api.todaySlots();
+  const slot=idx=>slots.find(s=>Number(s.idx)===idx)||{idx,title:'',desc:'',price:null,img:'',cat:'',active:true};
+  const slotCats=(ADMIN_CATS.length?ADMIN_CATS:CATS);
+  const slotBlock=idx=>{const s=slot(idx),filled=!!String(s.title||'').trim(),on=filled&&s.active!==false;
+    return '<div class="day-edit"><div class="day-edit__head"><b>الخانة '+idx+'</b>'+
+      (hasImg(s.img)?'<img src="'+esc(imgOf(s.img))+'" alt="">':'')+
+      '<span style="display:flex;gap:8px;align-items:center;margin-inline-start:auto">'+
+        '<small style="font-size:12px;color:var(--muted)">'+(filled?(on?'ظاهر في السايت':'مخفي'):'فاضية — مش هتظهر')+'</small>'+
+        '<button type="button" class="switch'+(on?' on':'')+'" data-slotsave="'+idx+'" aria-label="إظهار أو إخفاء الخانة"></button>'+
+      '</span></div>'+
+      '<div class="form-grid">'+
+        '<div class="field"><label>اسم الصنف</label><input class="input" name="s'+idx+'title" value="'+esc(s.title||'')+'" placeholder="مثال: عصير فراولة"></div>'+
+        '<div class="field"><label>القسم</label><select name="s'+idx+'cat"><option value="">بدون قسم</option>'+
+          slotCats.map(c=>'<option value="'+c.id+'"'+(s.cat===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></div>'+
+        '<div class="field"><label>السعر (ج.م)</label><input class="input" name="s'+idx+'price" type="number" min="0" step="1" value="'+(s.price==null?'':s.price)+'" placeholder="0"></div>'+
+        '<div class="field"><label>الوصف — اختياري</label><input class="input" name="s'+idx+'desc" value="'+esc(s.desc||'')+'" placeholder="مكونات أو أي تفاصيل"></div>'+
+        '<div class="field full"><label>الصورة — اختياري</label>'+photoBox('s'+idx+'img',s.img,'من الموبايل أو الكمبيوتر')+'</div>'+
+      '</div></div>';};
+  return '<div class="apanel__head"><div><h2>طبق اليوم</h2><p>أصناف النهاردة اللي بتظهر في صفحة طبق اليوم</p></div></div>'+
+  '<div class="card"><form id="slotsForm">'+
+    '<div class="panel__head"><h3>'+ico('utensils')+'أصناف النهاردة — أربع خانات</h3></div>'+
+    '<p class="card__sub">ضيفي في كل خانة صنف من عندك: الاسم، القسم، السعر، والصورة. اللي تسيبيه فاضي مش هيظهر في السايت، وكل خانة ليها زرار إظهار وإخفاء.</p>'+
+    '<div class="days-edit">'+[1,2,3,4].map(slotBlock).join('')+'</div>'+
+    '<button class="btn btn--blue" type="submit" style="margin-top:14px">حفظ أصناف النهاردة</button></form></div>'+
+  '<div class="card"><div class="panel__head"><h3>'+ico('star')+'الطبق المميز (بيظهر في الصفحة الرئيسية)</h3></div>'+
+    '<form id="todayForm" class="form-grid">'+
     '<div class="field"><label>اختر الصنف</label><select name="itemId">'+items.map(i=>'<option value="'+i.id+'"'+(t.itemId===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('')+'</select></div>'+
     '<div class="field"><label>السعر المعروض (ج.م)</label><input class="input" name="price" type="number" min="0" value="'+t.price+'"></div>'+
     '<div class="field full"><label>صورة الطبق</label>'+photoBox('img',t.img,'من الموبايل أو الكمبيوتر — بتظهر في الرئيسية وصفحة طبق اليوم')+'</div>'+
@@ -1010,11 +1033,28 @@ function bindAdmin(){
   bindPhotoBoxes($('#apanel'));
   const rl=$('#reloadAdmin');
   if(rl)rl.onclick=async()=>{try{await refreshAdmin();renderAdminPanel();toast('تم التحديث');}catch(e){toastErr('تعذّر التحديث');}};
-  $$('[data-toggleslot]').forEach(b=>b.onclick=async()=>{
-    const key=b.dataset.toggleslot,on=slotState()[key];
+  const slotFormData=(slf,idx)=>{const d=new FormData(slf),rawPrice=(d.get('s'+idx+'price')||'').toString().trim();
+    return {idx:Number(idx),title:(d.get('s'+idx+'title')||'').toString().trim(),
+      desc:(d.get('s'+idx+'desc')||'').toString().trim(),
+      price:rawPrice===''?null:Number(rawPrice),
+      img:(d.get('s'+idx+'img')||'').toString(),
+      cat:(d.get('s'+idx+'cat')||'').toString()};};
+  const slf=$('#slotsForm');
+  if(slf)slf.onsubmit=async e=>{e.preventDefault();
+    const slots=[1,2,3,4].map(idx=>slotFormData(slf,idx));
+    const btn=slf.querySelector('button[type=submit]');btn.disabled=true;
+    try{await Api.setTodaySlots({slots});await refreshAdmin();renderAdminPanel();toast('تم حفظ أصناف النهاردة');}
+    catch(err){toastErr(err.message||'تعذّر الحفظ');}
+    finally{btn.disabled=false;}};
+  $$('[data-slotsave]').forEach(b=>b.onclick=async()=>{
+    const slf2=$('#slotsForm');if(!slf2)return;
+    const idx=b.dataset.slotsave;
+    const cur=(Api.todaySlots()||[]).find(s=>Number(s.idx)===Number(idx))||{active:true};
+    const payload=slotFormData(slf2,idx);
+    payload.active=!(cur.active!==false);
     b.disabled=true;
-    try{await Api.setTodaySlots({[key]:!on});await refreshAdmin();renderAdminPanel();
-      toast(on?'تم إخفاء القسم من صفحة طبق اليوم':'تم إظهار القسم في صفحة طبق اليوم');}
+    try{await Api.setTodaySlots({slots:[payload]});await refreshAdmin();renderAdminPanel();
+      toast(!payload.active?'الخانة مخفية من السايت':(payload.title?'الخانة ظاهرة في السايت':'اكتبي اسم الصنف الأول عشان تظهر'));}
     catch(err){toastErr(err.message||'تعذّر التحديث');b.disabled=false;}});
   const ifm=$('#itemForm');
   if(ifm)ifm.onsubmit=async e=>{e.preventDefault();

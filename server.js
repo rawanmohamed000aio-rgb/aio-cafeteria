@@ -134,6 +134,18 @@ function todayRow() {
     img: t.img || (it && it.img) || '',
   };
 }
+function todaySlots() {
+  return db.prepare('SELECT idx,title,description,price,img,cat,active FROM today_slots ORDER BY idx').all()
+    .map(r => ({
+      idx: Number(r.idx),
+      title: r.title || '',
+      desc: r.description || '',
+      price: r.price == null ? null : Number(r.price),
+      img: r.img || '',
+      cat: r.cat || '',
+      active: !!r.active,
+    }));
+}
 function weeklyRows() {
   return db.prepare('SELECT * FROM weekly ORDER BY idx').all()
     .map(r => ({ day: r.day, itemId: r.item_id, main: r.main, img: r.img, sides: JSON.parse(r.sides || '[]') }));
@@ -157,6 +169,7 @@ app.get('/api/bootstrap', wrap((req, res) => {
     items: publicItems(),
     weekly: weeklyRows(),
     today: todayRow(),
+    todaySlots: todaySlots(),
     tables: tablesData(),
     poll: pollData(req.voter),
     serverTime: Date.now(),
@@ -220,11 +233,21 @@ app.post('/api/orders', wrap((req, res) => {
   if (todayTableMap(day).has(tableNo)) return fail(res, 409, 'التربيزة رقم ' + tableNo + ' محجوزة النهاردة — اختار تربيزة تانية');
 
   const getItem = db.prepare('SELECT * FROM items WHERE id=? AND active=1');
+  const getSlot = db.prepare('SELECT idx,title,price,img,active FROM today_slots WHERE idx=?');
   const lines = [];
   for (const line of b.items) {
-    const it = getItem.get(String(line.id));
-    const qty = Math.max(1, Math.min(50, parseInt(line.qty, 10) || 1));
-    if (!it) return fail(res, 400, 'item not available: ' + line.id);
+    const raw = String(line && line.id != null ? line.id : '');
+    const qty = Math.max(1, Math.min(50, parseInt(line && line.qty, 10) || 1));
+    const slotMatch = /^slot-([1-4])$/.exec(raw);
+    if (slotMatch) {
+      /* one of the four «طبق اليوم» slots she wrote herself */
+      const s = getSlot.get(Number(slotMatch[1]));
+      if (!s || !s.active || !String(s.title || '').trim()) return fail(res, 400, 'الخانة دي مش متاحة دلوقتي');
+      lines.push({ id: raw, name: s.title, price: Number(s.price) || 0, qty, img: s.img || '' });
+      continue;
+    }
+    const it = getItem.get(raw);
+    if (!it) return fail(res, 400, 'item not available: ' + raw);
     lines.push({ id: it.id, name: it.name, price: it.price, qty, img: it.img });
   }
   const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
@@ -315,6 +338,7 @@ app.get('/api/admin/bootstrap', requireAdmin, wrap((req, res) => {
     categories: allCategories(),
     weekly: weeklyRows(),
     today: todayRow(),
+    todaySlots: todaySlots(),
     tables: tablesData(),
     orders,
     poll: pollData(req.voter),
@@ -337,18 +361,34 @@ app.get('/api/admin/bootstrap', requireAdmin, wrap((req, res) => {
   });
 }));
 
-/* which «طبق اليوم» slots show on the site */
-const SLOTS = ['main', 'sandwiches', 'desserts', 'drinks'];
+/* the four «طبق اليوم» slots: free text she fills from the admin panel */
+const SLOT_IDS = [1, 2, 3, 4];
 app.put('/api/admin/today-slots', requireAdmin, wrap((req, res) => {
-  const b = req.body || {};
-  let cur = {};
-  try { cur = JSON.parse(getSettings().todaySlots || '{}'); } catch (e) { cur = {}; }
-  for (const k of SLOTS) {
-    if (typeof b[k] === 'boolean') cur[k] = b[k];
-    else if (cur[k] == null) cur[k] = true;
-  }
-  setSetting('todaySlots', JSON.stringify(cur));
-  res.json(cur);
+  const list = Array.isArray(req.body && req.body.slots) ? req.body.slots : [];
+  const getCur = db.prepare('SELECT * FROM today_slots WHERE idx=?');
+  const hasCat = db.prepare('SELECT id FROM categories WHERE id=?');
+  const up = db.prepare('UPDATE today_slots SET title=?,description=?,price=?,img=?,cat=?,active=? WHERE idx=?');
+  const tx = db.transaction(() => {
+    for (const s of list) {
+      const idx = parseInt(s && s.idx, 10);
+      if (!SLOT_IDS.includes(idx)) continue;
+      const cur = getCur.get(idx) || {};
+      const title = s.title == null ? String(cur.title || '') : String(s.title).trim().slice(0, 120);
+      const desc = s.desc == null ? String(cur.description || '') : String(s.desc).trim().slice(0, 400);
+      let price = cur.price == null ? null : Number(cur.price);
+      if (s.price !== undefined) {
+        const rawPrice = s.price;
+        price = (rawPrice == null || rawPrice === '') ? null : Math.max(0, Number(rawPrice) || 0);
+      }
+      const img = s.img == null ? String(cur.img || '') : String(s.img).trim().slice(0, 300);
+      let cat = s.cat == null ? String(cur.cat || '') : String(s.cat).trim();
+      if (cat && !hasCat.get(cat)) cat = '';
+      const active = s.active == null ? (cur.active == null ? 1 : Number(cur.active)) : (s.active ? 1 : 0);
+      up.run(title, desc, price, img, cat, active, idx);
+    }
+  });
+  tx();
+  res.json(todaySlots());
 }));
 
 app.post('/api/admin/items', requireAdmin, wrap((req, res) => {
@@ -510,6 +550,16 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
         .run(String(b.today.itemId), String(b.today.title || ''), String(b.today.desc || ''),
           Number(b.today.price) || 0, String(b.today.img || ''));
     }
+    if (Array.isArray(b.todaySlots)) {
+      const upSlot = db.prepare('UPDATE today_slots SET title=?,description=?,price=?,img=?,cat=?,active=? WHERE idx=?');
+      for (const s of b.todaySlots) {
+        const idx = parseInt(s && s.idx, 10);
+        if (!SLOT_IDS.includes(idx)) continue;
+        upSlot.run(String(s.title || ''), String(s.desc || ''),
+          s.price == null ? null : Number(s.price) || 0, String(s.img || ''),
+          String(s.cat || ''), s.active === false || s.active === 0 ? 0 : 1, idx);
+      }
+    }
     if (Array.isArray(b.weekly)) {
       const up = db.prepare('UPDATE weekly SET main=?,item_id=?,img=?,sides=? WHERE idx=?');
       b.weekly.forEach((d, i) => up.run(String(d.main || ''), d.itemId ? String(d.itemId) : null,
@@ -567,6 +617,7 @@ app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
     items: allItems(),
     weekly: weeklyRows(),
     today: todayRow(),
+    todaySlots: todaySlots(),
     orders: ordersWithItems(),
     poll: pollData(req.voter),
     suggestions: db.prepare('SELECT * FROM suggestions ORDER BY created_at DESC').all(),

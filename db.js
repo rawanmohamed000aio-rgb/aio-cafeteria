@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS today (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   item_id TEXT, title TEXT, description TEXT, price REAL, img TEXT
 );
+/* the four free «طبق اليوم» slots: she writes what the cafeteria serves today */
+CREATE TABLE IF NOT EXISTS today_slots (
+  idx INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+  price REAL, img TEXT NOT NULL DEFAULT '', cat TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1
+);
 CREATE TABLE IF NOT EXISTS weekly (
   idx INTEGER PRIMARY KEY, day TEXT NOT NULL, item_id TEXT, main TEXT NOT NULL, img TEXT, sides TEXT
 );
@@ -80,7 +85,17 @@ CREATE INDEX IF NOT EXISTS idx_votes_item ON votes(item_id);
   if (!cols.includes('table_no')) db.exec('ALTER TABLE orders ADD COLUMN table_no INTEGER');
 }
 {
-  /* which of the four «طبق اليوم» slots are shown on the site */
+  const cols = db.prepare('PRAGMA table_info(today_slots)').all().map(c => c.name);
+  if (!cols.includes('cat')) db.exec("ALTER TABLE today_slots ADD COLUMN cat TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes('active')) db.exec('ALTER TABLE today_slots ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+}
+{
+  /* four empty «طبق اليوم» slots, filled from the admin panel */
+  const insSlot = db.prepare('INSERT OR IGNORE INTO today_slots(idx,title,description,price,img) VALUES(?,?,?,?,?)');
+  for (let i = 1; i <= 4; i++) insSlot.run(i, '', '', null, '');
+}
+{
+  /* the old category-based slot switches are no longer used */
   const has = db.prepare("SELECT COUNT(*) c FROM settings WHERE key='todaySlots'").get().c;
   if (!has) db.prepare("INSERT INTO settings(key,value) VALUES('todaySlots',?)")
     .run('{"main":true,"sandwiches":true,"desserts":true,"drinks":true}');
