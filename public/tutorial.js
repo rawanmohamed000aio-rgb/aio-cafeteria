@@ -4,18 +4,22 @@
    ملف مستقل عشان مايتلمسش كود الصفحات التانية. */
 (function () {
   'use strict';
-  var HOME_VIDEO = '/site-guide.mp4';
-  var HOME_POSTER = '/site-guide-poster.jpg';
+  var HOME_VIDEO = '/site-guide-v2.mp4';
+  var HOME_POSTER = '/site-guide-v2-poster.jpg';
+  var OPTIONS_VIDEO = '/site-options.mp4';
+  var OPTIONS_POSTER = '/site-options-poster.jpg';
   var ADMIN_VIDEO = '/admin-walkthrough.mp4';
   var ADMIN_POSTER = '/admin-walkthrough-poster.jpg';
 
   var CSS = [
     /* ---------- فيديو الصفحة الرئيسية ---------- */
-    '#guideSection{padding:56px 0 64px;background:var(--blue-50,#f2f7fd)}',
-    '#guideSection .guide__frame{width:min(330px,88vw);margin:0 auto;background:#000;border-radius:20px;overflow:hidden;box-shadow:var(--sh-3,0 18px 50px rgba(10,39,73,.16));border:1px solid rgba(10,39,73,.08)}',
-    '#guideSection .guide__frame video{display:block;width:100%;height:auto;background:#000}',
-    '#guideSection .guide__note{margin:14px 0 0;text-align:center;color:var(--muted,#63788f);font-size:13.5px}',
-    '@media(max-width:520px){#guideSection{padding:40px 0 48px}#guideSection .sec__head{margin-bottom:22px}}',
+    '#guideSection,#optionsSection{padding:56px 0 64px;background:var(--blue-50,#f2f7fd)}',
+    '#optionsSection{background:#fff;border-bottom:1px solid var(--line,#dfe8f2)}',
+    '#optionsSection .badge{display:inline-block;margin-inline-start:8px;padding:3px 10px;border-radius:999px;background:#0a2749;color:#fff;font-size:12px;font-weight:800;vertical-align:middle}',
+    '#guideSection .guide__frame,#optionsSection .guide__frame{width:min(330px,88vw);margin:0 auto;background:#000;border-radius:20px;overflow:hidden;box-shadow:var(--sh-3,0 18px 50px rgba(10,39,73,.16));border:1px solid rgba(10,39,73,.08)}',
+    '#guideSection .guide__frame video,#optionsSection .guide__frame video{display:block;width:100%;height:auto;background:#000}',
+    '#guideSection .guide__note,#optionsSection .guide__note{margin:14px 0 0;text-align:center;color:var(--muted,#63788f);font-size:13.5px}',
+    '@media(max-width:520px){#guideSection,#optionsSection{padding:40px 0 48px}#guideSection .sec__head{margin-bottom:22px}}',
     /* ---------- فيديو لوحة التحكم ---------- */
     '.aguide{margin:18px 0 0;background:#fff;border:1px solid var(--line,#dfe8f2);border-radius:var(--r-lg,20px);box-shadow:var(--sh-1,0 2px 8px rgba(10,39,73,.05));overflow:hidden}',
     '.aguide>summary{display:flex;align-items:center;gap:14px;padding:12px 16px;cursor:pointer;list-style:none;outline-offset:-3px}',
@@ -68,6 +72,29 @@
     return sec;
   }
 
+
+  function buildOptions() {
+    var sec = document.createElement('section');
+    sec.className = 'sec';
+    sec.id = 'optionsSection';
+    sec.innerHTML =
+      '<div class="wrap">' +
+        '<div class="sec__head">' +
+          '<span class="sec__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v10H3z"/><path d="M8 7v10M16 7v10"/></svg></span>' +
+          '<h2>جديد: حجز كافيتيريا أو تيك أواي<span class="badge">جديد</span></h2>' +
+          '<p>فيديو قصير يشرح الخيارين: «تناول في الكافتيريا» لمجموعة لا تزيد على أربعة أفراد مع حجز طاولة، و«استلام تيك أواي» لشخص واحد دون حجز طاولة.</p>' +
+        '</div>' +
+        '<div class="guide__frame">' +
+          '<video controls playsinline preload="metadata" poster="' + OPTIONS_POSTER + '" width="1080" height="1920">' +
+            '<source src="' + OPTIONS_VIDEO + '" type="video/mp4">' +
+            'المتصفح بتاعك مايدعمش تشغيل الفيديو.' +
+          '</video>' +
+        '</div>' +
+        '<p class="guide__note">مدة الفيديو ٤٩ ثانية.</p>' +
+      '</div>';
+    return sec;
+  }
+
   function buildAdmin() {
     var box = document.createElement('details');
     box.className = 'aguide';
@@ -88,16 +115,21 @@
   }
 
   function ensureHome(app) {
-    var has = document.getElementById('guideSection');
-    if (!isHome()) { if (has) has.remove(); return; }
-    if (!app.children.length) return;
-    if (has) {
-      if (has.previousElementSibling !== app.firstElementChild) app.insertBefore(has, app.firstElementChild.nextSibling);
+    var hero = app.firstElementChild;
+    if (!isHome()) {
+      var o = document.getElementById('optionsSection');
+      var g = document.getElementById('guideSection');
+      if (o) o.remove();
+      if (g) g.remove();
       return;
     }
-    var hero = app.firstElementChild;
-    if (hero && hero.nextSibling) app.insertBefore(buildHome(), hero.nextSibling);
-    else app.appendChild(buildHome());
+    if (!hero) return;
+    var opts = document.getElementById('optionsSection');
+    if (!opts) opts = hero.parentNode.insertBefore(buildOptions(), hero.nextSibling);
+    else if (opts.previousElementSibling !== hero) hero.parentNode.insertBefore(opts, hero.nextSibling);
+    var guide = document.getElementById('guideSection');
+    if (!guide) guide = opts.parentNode.insertBefore(buildHome(), opts.nextSibling);
+    else if (guide.previousElementSibling !== opts) opts.parentNode.insertBefore(guide, opts.nextSibling);
   }
 
   function ensureAdmin(app) {
