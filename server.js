@@ -78,11 +78,15 @@ const fail = (res, code, error) => res.status(code).json({ error });
    one day: a table taken today is free again tomorrow. */
 const TZ = 'Africa/Cairo';
 const CUTOFF = process.env.ORDER_CUTOFF || '08:30';
+/* manual switch, for a late service day or for testing: ORDERS_OPEN=1 keeps
+   ordering open past the cutoff; set it to 0 or remove it to go back to the
+   normal hours. The cutoff shown on the pages stays as configured. */
+const FORCE_OPEN = process.env.ORDERS_OPEN === '1';
 const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const HM_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 const cairoDay = (ms) => DAY_FMT.format(new Date(ms == null ? Date.now() : ms));
 const cairoHM = (ms) => HM_FMT.format(new Date(ms == null ? Date.now() : ms));
-const orderOpen = (ms) => cairoHM(ms) < CUTOFF;
+const orderOpen = (ms) => FORCE_OPEN || cairoHM(ms) < CUTOFF;
 const TABLES = 50;
 const SEATS = 4;
 
