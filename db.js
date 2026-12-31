@@ -157,4 +157,4 @@ if (process.env.ADMIN_PASS) {
   }
 }
 
-module.exports = { db, getSettings, setSetting };
+module.exports = { db, getSettings, setSetting, DB_PATH };

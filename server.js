@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
-const { db, getSettings, setSetting } = require('./db');
+const { db, getSettings, setSetting, DB_PATH } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -680,6 +680,75 @@ app.get('/api/admin/export', requireAdmin, wrap((req, res) => {
     images: db.prepare('SELECT id,mime,bytes,created_at FROM images ORDER BY created_at').all()
       .map(r => ({ id: r.id, mime: r.mime, created_at: r.created_at, data: Buffer.from(r.bytes).toString('base64') })),
   });
+}));
+
+/* ---------- automatic database backups ----------
+   One copy a day on the persistent volume, made with SQLite's own online backup
+   API so a half-written page can never end up in the copy. The newest 14 are
+   kept and the older ones are deleted, so the folder cannot grow without end. */
+const fs = require('fs');
+const BACKUP_DIR = process.env.BACKUP_DIR || path.join(path.dirname(DB_PATH), 'backups');
+const BACKUP_KEEP = 14;
+const BACKUP_NAME = /^cafeteria-\d{4}-\d{2}-\d{2}-\d{4}\.db$/;
+
+function listBackups() {
+  try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); } catch (e) { return []; }
+  let names = [];
+  try { names = fs.readdirSync(BACKUP_DIR); } catch (e) { return []; }
+  return names.filter(n => BACKUP_NAME.test(n)).map(n => {
+    let st = null;
+    try { st = fs.statSync(path.join(BACKUP_DIR, n)); } catch (e) {}
+    return { name: n, size: st ? st.size : 0, ts: st ? st.mtimeMs : 0 };
+  }).sort((a, b) => b.ts - a.ts);
+}
+
+function pruneBackups() {
+  const list = listBackups();
+  for (const b of list.slice(BACKUP_KEEP)) {
+    try { fs.unlinkSync(path.join(BACKUP_DIR, b.name)); } catch (e) {}
+  }
+  return list.slice(0, BACKUP_KEEP).length;
+}
+
+async function makeBackup() {
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const name = 'cafeteria-' + cairoDay() + '-' + cairoHM().replace(':', '') + '.db';
+  await db.backup(path.join(BACKUP_DIR, name));
+  pruneBackups();
+  return name;
+}
+
+let backupBusy = false;
+async function dailyBackupTick() {
+  if (backupBusy) return;
+  const today = cairoDay();
+  if (listBackups().some(b => b.name.indexOf('cafeteria-' + today + '-') === 0)) return;
+  backupBusy = true;
+  try { console.log('[backup] created', await makeBackup()); }
+  catch (e) { console.error('[backup] failed:', e.message); }
+  finally { backupBusy = false; }
+}
+setTimeout(dailyBackupTick, 20000);
+setInterval(dailyBackupTick, 30 * 60 * 1000);
+
+/* admin: the backups on the volume */
+app.get('/api/admin/backups', requireAdmin, wrap((req, res) => {
+  res.json({ dir: BACKUP_DIR, keep: BACKUP_KEEP, backups: listBackups() });
+}));
+app.post('/api/admin/backups', requireAdmin, wrap(async (req, res) => {
+  res.status(201).json({ ok: true, name: await makeBackup() });
+}));
+
+/* a one-time link for pulling a fresh copy out of the server; it exists only
+   while BACKUP_DOWNLOAD_TOKEN is set in the environment. */
+app.get('/api/db-copy/:token', wrap(async (req, res) => {
+  const want = process.env.BACKUP_DOWNLOAD_TOKEN;
+  if (!want || String(req.params.token) !== want) return fail(res, 404, 'not found');
+  const name = await makeBackup();
+  const file = path.join(BACKUP_DIR, name);
+  res.setHeader('Content-Type', 'application/x-sqlite3');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
+  fs.createReadStream(file).pipe(res);
 }));
 
 /* ---------- static frontend ---------- */
