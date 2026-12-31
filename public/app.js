@@ -594,7 +594,7 @@ function orderForm(lines,total,s,tb){
       '<div class="note">'+ico('info')+'<span>الأسعار بالجنيه المصري. الدفع نقداً في الكافتيريا، والحجز والدفع حتى الساعة '+esc(tb.cutoff)+' صباحاً.</span></div></aside></div>';
 }
 function placePicker(){
-  return '<div class="field full"><label>طريقة الطلب <span class="req">*</span></label>'+
+  return '<div class="field full"><label>حجز كافيتيريا أو تيك أواي <span class="req">*</span></label>'+
     '<p class="hint-line">اختر «تناول في الكافتيريا» لحجز طاولة لمجموعة لا تزيد على أربعة أفراد، أو «استلام تيك أواي» لشخص واحد دون حجز طاولة.</p>'+
     '<div class="place-grid" id="placeGrid">'+
       '<label class="place-card"><input type="radio" name="place" value="cafeteria" checked>'+
