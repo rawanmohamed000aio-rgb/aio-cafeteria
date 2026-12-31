@@ -385,7 +385,7 @@ function viewHome(el){
 
   '<section class="band" style="background:var(--blue-50)"><div class="band__in">'+
     '<div style="flex:1;min-width:260px"><h2 style="color:var(--navy-800)">وجباتك المفضلة في مكان واحد</h2>'+
-    '<p style="color:var(--muted)">اختر من طبق اليوم، واحجز طاولتك (٥٠ طاولة، كل طاولة ٤ أفراد)، علماً بأن الحجز والدفع نقداً حتى الساعة ٨:٣٠ صباحاً. ورأيك يساعدنا في تطوير القائمة.</p></div>'+
+    '<p style="color:var(--muted)">اختر من طبق اليوم، وحدّد طريقة الطلب: تناول في الكافتيريا على طاولة (٥٠ طاولة، كل طاولة ٤ أفراد) أو استلام تيك أواي، علماً بأن الحجز والدفع نقداً حتى الساعة ٨:٣٠ صباحاً. ورأيك يساعدنا في تطوير القائمة.</p></div>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn--blue" href="#/today">احجز من طبق اليوم</a>'+
     '<a class="btn btn--ghost" href="#/poll">شاركنا رأيك</a></div></div></section>';
 }
@@ -518,6 +518,7 @@ function cartAside(){
       '<ul class="side-list">'+
         '<li>'+ico('clock')+'<span>الحجز والدفع نقداً حتى الساعة <b>'+esc(tb.cutoff)+' صباحاً</b>، وبعد ذلك يُغلق الحجز لهذا اليوم.</span></li>'+
         '<li>'+ico('store')+'<span>تتسع كل طاولة لـ<b>٤ أفراد</b>، ولا يمكن حجز الطاولة المحجوزة مرة أخرى في اليوم نفسه.</span></li>'+
+        '<li>'+ico('tray')+'<span>ولمن يستلم طلبه تيك أواي، اختر <b>استلام تيك أواي</b> عند الطلب، دون حجز طاولة.</span></li>'+
         '<li>'+ico('wallet')+'<span>الدفع نقداً في الكافتيريا.</span></li>'+
       '</ul></div></aside>';
 }
@@ -530,7 +531,7 @@ function viewToday(el){
     '<div class="phero__in"><h1>طبق اليوم</h1><p>أصناف اليوم التي تقدمها الكافتيريا</p></div></section>'+
   '<div class="wrap">'+
     (open?'':'<div class="closed-banner">'+ico('clock')+'<div><b>الحجز والدفع نقداً حتى الساعة '+esc(tb.cutoff)+' صباحاً</b></div></div>')+
-    '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>أصناف اليوم</h2><p>الأصناف التي تقدمها الكافتيريا اليوم — اختر ثم احجز طاولتك</p></div></div>'+
+    '<div class="sec sec--tight"><div class="sec__head sec__head--start"><h2>أصناف اليوم</h2><p>الأصناف التي تقدمها الكافتيريا اليوم — اختر ثم حدّد طريقة الطلب: تناول في الكافتيريا مع حجز طاولة أو استلام تيك أواي</p></div></div>'+
     '<div class="menu-shell"><div id="todayItems">'+todaySlotsHTML(open)+'</div>'+cartAside()+'</div>'+
   '</div>'+
   '<button class="cart-fab" id="cartFab">'+ico('cart')+'<span>سلة الطلب</span><span class="n" id="fabCount" style="display:none">0</span></button>'+
@@ -552,15 +553,23 @@ let lastOrder=null;
 const STATUS={new:['جديد','st-new'],prep:['قيد التحضير','st-prep'],ready:['جاهز للاستلام','st-ready'],done:['مكتمل','st-done'],cancel:['ملغي','st-cancel']};
 const PAY={cash:'نقداً عند الاستلام'};
 const PICK={counter:'استلام من الكافتيريا'};
+/* where the food is eaten: الأكل في الكافتيريا على طاولة، أو تيك أواي بدون طاولة */
+const PLACE={cafeteria:'تناول في الكافتيريا',takeaway:'استلام تيك أواي'};
+const isTakeaway=o=>!!o&&o.place==='takeaway';
+/* Arabic count for the report summary: 1 طلب، طلبان، ٤ طلبات، ١٥ طلباً */
+function arCount(n,one,two,few,many){n=Number(n)||0;if(n===1)return one;if(n===2)return two;if(n>=3&&n<=10)return money(n)+' '+few;return money(n)+' '+many;}
+function placeLabel(o){
+  return isTakeaway(o)?'<b style="color:var(--navy-800)">استلام تيك أواي</b>':'<span style="color:var(--muted)">تناول في الكافتيريا</span>';
+}
 function viewOrder(el){
   const lines=Api.cart(),total=Api.cartTotal(),s=Api.settings(),tb=Api.tables();
   el.innerHTML='<section class="phero">'+pheroBG()+
-    '<div class="phero__in"><h1>الحجز والطلب</h1><p>الاسم، ورقم الموظف، ورقم الطاولة — والدفع نقداً في الكافتيريا</p></div></section>'+
+    '<div class="phero__in"><h1>الحجز والطلب</h1><p>الاسم، ورقم الموظف، وطريقة الطلب: تناول في الكافتيريا مع حجز طاولة، أو استلام تيك أواي، والدفع نقداً</p></div></section>'+
     '<div class="wrap">'+(lastOrder?orderSuccess(lastOrder):orderForm(lines,total,s,tb))+
     myOrders()+'</div>';
   bindSide();
   const f=$('#orderForm');
-  if(f)f.onsubmit=e=>{e.preventDefault();submitOrder(f).catch(()=>toast('تعذّر تسجيل الطلب'));};
+  if(f){f.onsubmit=e=>{e.preventDefault();submitOrder(f).catch(()=>toast('تعذّر تسجيل الطلب'));};bindPlace(f);}
   const nf=$('#newOrderBtn');if(nf)nf.onclick=()=>{lastOrder=null;route();};
 }
 function orderForm(lines,total,s,tb){
@@ -577,11 +586,35 @@ function orderForm(lines,total,s,tb){
       '<input class="input" name="name" placeholder="اسم الموظف"><div class="err-msg">يرجى كتابة الاسم</div></div>'+
       '<div class="field"><label>رقم الموظف <span class="req">*</span></label>'+
       '<input class="input" name="emp" placeholder="مثال: 1024"><div class="err-msg">يرجى كتابة رقم الموظف</div></div></div>'+
-    tablePicker(tb)+
+    placePicker()+
+    '<div id="tableWrap">'+tablePicker(tb)+'</div>'+
     '<div class="field"><label>ملاحظات (اختياري)</label><textarea class="input" name="notes" placeholder="أي تفاصيل إضافية عن الطلب"></textarea></div>'+
     '<button class="btn btn--blue btn--lg btn--block" type="submit">تأكيد الطلب والحجز</button></form>'+
     '<aside class="side" style="position:static">'+orderSummary(lines,total)+
       '<div class="note">'+ico('info')+'<span>الأسعار بالجنيه المصري. الدفع نقداً في الكافتيريا، والحجز والدفع حتى الساعة '+esc(tb.cutoff)+' صباحاً.</span></div></aside></div>';
+}
+function placePicker(){
+  return '<div class="field full"><label>طريقة الطلب <span class="req">*</span></label>'+
+    '<p class="hint-line">اختر «تناول في الكافتيريا» لحجز طاولة لمجموعة لا تزيد على أربعة أفراد، أو «استلام تيك أواي» لشخص واحد دون حجز طاولة.</p>'+
+    '<div class="place-grid" id="placeGrid">'+
+      '<label class="place-card"><input type="radio" name="place" value="cafeteria" checked>'+
+        '<span class="place-card__ico">'+ico('store')+'</span>'+
+        '<span class="place-card__t"><b>تناول في الكافتيريا</b><span>لمجموعة لا تزيد على ٤ أفراد، مع حجز طاولة</span></span></label>'+
+      '<label class="place-card"><input type="radio" name="place" value="takeaway">'+
+        '<span class="place-card__ico">'+ico('tray')+'</span>'+
+        '<span class="place-card__t"><b>استلام تيك أواي</b><span>لشخص واحد، دون حجز طاولة</span></span></label>'+
+    '</div></div>';
+}
+function bindPlace(f){
+  const sync=()=>{
+    const p=f.querySelector('input[name="place"]:checked');
+    const takeaway=!!p&&p.value==='takeaway';
+    const tw=$('#tableWrap',f);if(tw)tw.style.display=takeaway?'none':'';
+    const btn=f.querySelector('button[type="submit"]');
+    if(btn)btn.textContent=takeaway?'تأكيد طلب التيك أواي':'تأكيد الطلب والحجز';
+  };
+  $$('input[name="place"]',f).forEach(r=>{r.onchange=sync;});
+  sync();
 }
 function tablePicker(tb){
   return '<div class="field full"><label>رقم الطاولة <span class="req">*</span></label>'+
@@ -606,12 +639,15 @@ async function submitOrder(f){
   const setBad=(n,bad)=>{const el2=f.querySelector('[name="'+n+'"]');const fl=el2.closest('.field');fl.classList.toggle('bad',bad);if(bad)ok=false;};
   setBad('name',!name);setBad('emp',!emp);
   if(!Api.cart().length){toast('سلة الطلب فارغة، يرجى اختيار أصناف أولاً');return;}
+  const placeEl=f.querySelector('input[name="place"]:checked');
+  const place=placeEl&&placeEl.value==='takeaway'?'takeaway':'cafeteria';
   const picked=f.querySelector('input[name="table"]:checked');
-  if(!picked){toast('يرجى اختيار رقم الطاولة');ok=false;}
+  if(place==='cafeteria'&&!picked){toast('يرجى اختيار رقم الطاولة');ok=false;}
   if(!ok){toast('يرجى مراجعة الحقول المطلوبة');return;}
   const lines=Api.cart();
   try{
-    const order=await Api.placeOrder({name:name,emp:emp,table:Number(picked.value),
+    const order=await Api.placeOrder({name:name,emp:emp,place:place,
+      table:place==='cafeteria'?Number(picked.value):null,
       notes:(d.get('notes')||'').trim(),items:lines.map(l=>({id:l.id,qty:l.qty}))});
     Api.clearCart();lastOrder=order;route();
   }catch(e){
@@ -621,13 +657,14 @@ async function submitOrder(f){
   }
 }
 function orderSuccess(o){
+  const takeaway=isTakeaway(o);
   return '<div class="sec"><div class="card ok-card" style="max-width:640px;margin:0 auto">'+
-    '<div class="ok-ico">'+ico('check')+'</div><h2>تم تسجيل الطلب وحجز الطاولة</h2>'+
-    '<p class="card__sub">الدفع نقداً في الكافتيريا. سيُحضَّر الطلب وسيصلك إشعار عند جاهزيته.</p>'+
+    '<div class="ok-ico">'+ico('check')+'</div><h2>'+(takeaway?'تم تسجيل طلب التيك أواي':'تم تسجيل الطلب وحجز الطاولة')+'</h2>'+
+    '<p class="card__sub">الدفع نقداً. سيُحضَّر الطلب وسيصلك إشعار عند جاهزيته.</p>'+
     '<div class="order-no">'+ico('tag')+esc(o.no)+'</div>'+
     '<div style="text-align:start;max-width:420px;margin:0 auto">'+
       o.items.map(i=>'<div class="summary-line"><span>'+esc(i.name)+' × '+i.qty+'</span><b>'+money(i.price*i.qty)+' ج.م</b></div>').join('')+
-      '<div class="summary-line"><span>الطاولة</span><b>'+(o.tableNo?('رقم '+o.tableNo+' · ٤ أفراد'):'—')+'</b></div>'+
+      '<div class="summary-line"><span>طريقة الطلب</span><b>'+(takeaway?'استلام تيك أواي · لشخص واحد':('تناول في الكافتيريا'+(o.tableNo?(' · طاولة '+o.tableNo+' · ٤ أفراد'):'')))+'</b></div>'+
       '<div class="summary-line"><span>الدفع</span><b>نقداً في الكافتيريا</b></div>'+
       '<div class="summary-total"><span>الإجمالي</span><span>'+money(o.total)+' ج.م</span></div></div>'+
     '<div style="display:flex;gap:10px;justify-content:center;margin-top:22px;flex-wrap:wrap">'+
@@ -815,9 +852,10 @@ function adminOrders(){
   return '<div class="apanel__head"><div><h2>الطلبات</h2><p>'+orders.length+' طلب — إجمالي '+money(totals)+' ج.م — تُحدَّث لحظياً من أي جهاز</p></div>'+
     '<button class="btn btn--ghost btn--sm" id="reloadAdmin">'+ico('eye')+'تحديث</button></div>'+statsHTML()+
   dishTotalsCard()+
-  '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الموظف</th><th>الطاولة</th><th>الأصناف</th><th>الإجمالي</th><th>الحالة</th><th></th></tr></thead><tbody>'+
+  '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الموظف</th><th>طريقة الطلب</th><th>الطاولة</th><th>الأصناف</th><th>الإجمالي</th><th>الحالة</th><th></th></tr></thead><tbody>'+
     orders.map(o=>'<tr><td><b style="color:var(--navy-800)">'+esc(o.no)+'</b><div style="font-size:11px;color:var(--muted)">'+esc(o.stamp||'')+'</div></td>'+
       '<td>'+esc(o.name)+'<div style="font-size:11px;color:var(--muted)">#'+esc(o.emp)+'</div></td>'+
+      '<td>'+placeLabel(o)+'</td>'+
       '<td>'+(o.tableNo?('<b style="color:var(--navy-800)">'+o.tableNo+'</b><div style="font-size:11px;color:var(--muted)">٤ أفراد</div>'):'—')+'</td>'+
       '<td style="font-size:11.5px;max-width:220px">'+o.items.map(i=>esc(i.name)+' ×'+i.qty).join('<br>')+'</td>'+
       '<td><b>'+money(o.total)+'</b> ج.م</td>'+
@@ -850,15 +888,18 @@ function adminReports(){
     '</tbody></table></div></div>';
   const ordersCard='<div class="card"><div class="panel__head"><h3>'+ico('list')+'الطلبات</h3>'+
       '<span style="font-size:12px;color:var(--muted)">'+money((r.orders||[]).length)+' طلب</span></div>'+
-    '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الاسم</th><th>الموظف</th><th>الطاولة</th><th>الوقت</th><th>الإجمالي</th><th>الحالة</th></tr></thead><tbody>'+
+    '<div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>الاسم</th><th>الموظف</th><th>طريقة الطلب</th><th>الطاولة</th><th>الوقت</th><th>الإجمالي</th><th>الحالة</th></tr></thead><tbody>'+
     ((r.orders&&r.orders.length)?r.orders.map(o=>'<tr><td><b style="color:var(--navy-800)">'+esc(o.no)+'</b></td><td>'+esc(o.name)+'</td><td>'+esc(o.emp)+'</td>'+
+      '<td>'+(isTakeaway(o)?'استلام تيك أواي':'تناول في الكافتيريا')+'</td>'+
       '<td>'+(o.tableNo?o.tableNo:'—')+'</td><td>'+esc(repTime(o.ts)||o.stamp||'')+'</td><td><b>'+money(o.total)+'</b> ج.م</td>'+
       '<td>'+esc(repStatus(o.status))+'</td></tr>').join(''):
-      '<tr><td colspan="7" style="text-align:center;color:var(--muted)">لا توجد طلبات في هذا اليوم</td></tr>')+
+      '<tr><td colspan="8" style="text-align:center;color:var(--muted)">لا توجد طلبات في هذا اليوم</td></tr>')+
     '</tbody></table></div></div>';
   const st=ADMIN_DATA.stats||{};
   const summary='<div class="card"><div class="panel__head"><h3>'+ico('wallet')+'ملخص</h3></div>'+
     '<div class="summary-line"><span>إجمالي اليوم</span><b>'+money(r.total)+' ج.م</b></div>'+
+    '<div class="summary-line"><span>تناول في الكافتيريا</span><b>'+arCount(r.cafeteriaCount,'طلب واحد','طلبان','طلبات','طلباً')+'</b></div>'+
+    '<div class="summary-line"><span>استلام تيك أواي</span><b>'+arCount(r.takeawayCount,'طلب واحد','طلبان','طلبات','طلباً')+'</b></div>'+
     '<div class="summary-line"><span>طلبات ملغية في اليوم</span><b>'+money(r.canceledCount)+'</b></div>'+
     '<div class="summary-line"><span>إجمالي كل الطلبات (كل الأيام)</span><b>'+money(st.revenue||0)+' ج.م</b></div>'+
     '<div class="summary-line"><span>أصوات الاستطلاع</span><b>'+money(st.votes||0)+'</b></div></div>';
@@ -1017,9 +1058,9 @@ async function buildDailyReportPdf(rep){
   txt('الطلبات',W-M,y,25,700,'#0a2749');
   txt((rep.orders||[]).length+' طلب',M,y+4,17,600,'#64748b','left');
   y+=44;
-  table([{w:170,label:'رقم الطلب'},{w:250,label:'الاسم'},{w:150,label:'الموظف'},{w:110,label:'الطاولة',align:'center'},
-      {w:150,label:'الوقت',align:'center'},{w:170,label:'الإجمالي'},{w:112,label:'الحالة',align:'center'}],
-    (rep.orders||[]).map(o=>[o.no,o.name,o.emp,o.tableNo?String(o.tableNo):'—',repTime(o.ts)||o.stamp||'',money(o.total)+' ج.م',repStatus(o.status)]),
+  table([{w:150,label:'رقم الطلب'},{w:200,label:'الاسم'},{w:120,label:'الموظف'},{w:190,label:'طريقة الطلب'},
+      {w:90,label:'الطاولة',align:'center'},{w:120,label:'الوقت',align:'center'},{w:140,label:'الإجمالي'},{w:102,label:'الحالة',align:'center'}],
+    (rep.orders||[]).map(o=>[o.no,o.name,o.emp,isTakeaway(o)?'استلام تيك أواي':'تناول في الكافتيريا',o.tableNo?String(o.tableNo):'—',repTime(o.ts)||o.stamp||'',money(o.total)+' ج.م',repStatus(o.status)]),
     'لا توجد طلبات في هذا اليوم');
 
   /* day total + page numbers */
@@ -1029,7 +1070,7 @@ async function buildDailyReportPdf(rep){
   pdfRR(ctx,M,y,INNER,64,12);ctx.fill();ctx.stroke();
   txt('إجمالي اليوم',W-M-20,y+20,20,700,'#0a2749');
   txt(money(rep.total)+' ج.م',M+20,y+18,24,700,'#0a2749','left');
-  txt('عدد الطلبات: '+money(rep.ordersCount)+'   ·   طلبات ملغية: '+money(rep.canceledCount||0),W/2,y+24,17,600,'#64748b','center');
+  txt('عدد الطلبات: '+money(rep.ordersCount)+'   ·   تناول في الكافتيريا: '+money(rep.cafeteriaCount||0)+'   ·   استلام تيك أواي: '+money(rep.takeawayCount||0)+'   ·   ملغية: '+money(rep.canceledCount||0),W/2,y+24,17,600,'#64748b','center');
 
   const total=pages.length;
   pages.forEach((c,i)=>{
