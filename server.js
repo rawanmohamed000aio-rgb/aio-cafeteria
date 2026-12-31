@@ -231,13 +231,15 @@ app.post('/api/orders', wrap((req, res) => {
   const pickup = 'counter'; /* orders are collected at the cafeteria */
   const payment = 'cash'; /* cash is the only way to pay */
   const notes = String(b.notes || '').slice(0, 500);
-  const tableNo = parseInt(b.table, 10);
+  /* where the food is eaten: الأكل في الكافتيريا على طاولة، أو تيك أواي بدون طاولة */
+  const place = b.place === 'takeaway' || b.place === 'office' ? 'takeaway' : 'cafeteria';
+  const tableNo = place === 'takeaway' ? null : parseInt(b.table, 10);
   if (!name || !emp) return fail(res, 400, 'الاسم ورقم الموظف مطلوبان');
-  if (!Number.isInteger(tableNo) || tableNo < 1 || tableNo > TABLES) return fail(res, 400, 'يرجى اختيار رقم الطاولة من ١ إلى ' + TABLES);
+  if (place === 'cafeteria' && (!Number.isInteger(tableNo) || tableNo < 1 || tableNo > TABLES)) return fail(res, 400, 'يرجى اختيار رقم الطاولة من ١ إلى ' + TABLES);
   if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'سلة الطلب فارغة');
   if (!orderOpen()) return fail(res, 403, 'انتهى وقت الحجز لهذا اليوم — الحجز والدفع نقداً حتى الساعة ' + CUTOFF + ' صباحاً');
   const day = cairoDay();
-  if (todayTableMap(day).has(tableNo)) return fail(res, 409, 'الطاولة رقم ' + tableNo + ' محجوزة اليوم — يرجى اختيار طاولة أخرى');
+  if (place === 'cafeteria' && todayTableMap(day).has(tableNo)) return fail(res, 409, 'الطاولة رقم ' + tableNo + ' محجوزة اليوم — يرجى اختيار طاولة أخرى');
 
   const getItem = db.prepare('SELECT * FROM items WHERE id=? AND active=1');
   const getSlot = db.prepare('SELECT idx,title,price,img,active FROM today_slots WHERE idx=?');
@@ -263,14 +265,14 @@ app.post('/api/orders', wrap((req, res) => {
     const id = 'ord-' + crypto.randomUUID();
     const no = nextOrderNo();
     const stamp = stampNow();
-    db.prepare('INSERT INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at,table_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, no, name, emp, pickup, payment, notes, total, 'new', stamp, Date.now(), tableNo);
+    db.prepare('INSERT INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at,table_no,place) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, no, name, emp, pickup, payment, notes, total, 'new', stamp, Date.now(), tableNo, place);
     const ins = db.prepare('INSERT INTO order_items(order_id,item_id,name,price,qty,img) VALUES(?,?,?,?,?,?)');
     lines.forEach(l => ins.run(id, l.id, l.name, l.price, l.qty, l.img));
     return { id, no, stamp };
   });
   const { id, no, stamp } = create();
-  res.status(201).json({ id, no, total, items: lines, name, emp, pickup, payment, tableNo, status: 'new', stamp });
+  res.status(201).json({ id, no, total, items: lines, name, emp, pickup, payment, tableNo, place, status: 'new', stamp });
 }));
 
 /* ---------- tables (public read) ---------- */
@@ -316,6 +318,7 @@ function ordersWithItems(where, params) {
     id: o.id, no: o.no, name: o.name, emp: o.emp, pickup: o.pickup, payment: o.payment,
     notes: o.notes, total: o.total, status: o.status, stamp: o.stamp, ts: o.created_at,
     tableNo: o.table_no == null ? null : Number(o.table_no),
+    place: o.place === 'takeaway' ? 'takeaway' : 'cafeteria',
     items: getLines.all(o.id),
   }));
 }
@@ -577,12 +580,13 @@ app.post('/api/admin/import', requireAdmin, wrap((req, res) => {
       b.poll.options.forEach((o, i) => ins.run(String(o.item_id || o.itemId), i));
     }
     if (Array.isArray(b.orders)) {
-      const insO = db.prepare('INSERT OR IGNORE INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at,table_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+      const insO = db.prepare('INSERT OR IGNORE INTO orders(id,no,name,emp,pickup,payment,notes,total,status,stamp,created_at,table_no,place) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
       const insL = db.prepare('INSERT INTO order_items(order_id,item_id,name,price,qty,img) VALUES(?,?,?,?,?,?)');
       for (const o of b.orders) {
         const r = insO.run(String(o.id), String(o.no), String(o.name), String(o.emp), 'counter', 'cash',
           String(o.notes || ''), Number(o.total) || 0, String(o.status || 'new'), String(o.stamp || ''), Number(o.ts) || Date.now(),
-          Number.isInteger(o.tableNo) ? o.tableNo : (Number.isFinite(Number(o.table_no)) && o.table_no != null ? Number(o.table_no) : null));
+          Number.isInteger(o.tableNo) ? o.tableNo : (Number.isFinite(Number(o.table_no)) && o.table_no != null ? Number(o.table_no) : null),
+          o.place === 'takeaway' || o.place === 'office' ? 'takeaway' : 'cafeteria');
         if (r.changes) {
           (o.items || []).forEach(l => insL.run(String(o.id), String(l.id || ''), String(l.name || ''),
             Number(l.price) || 0, Number(l.qty) || 1, String(l.img || '')));
@@ -625,16 +629,20 @@ function dayReport(day) {
   const qty = items.reduce((s, i) => s + i.qty, 0);
   const statuses = {};
   for (const o of list) statuses[o.status] = (statuses[o.status] || 0) + 1;
+  const takeawayCount = live.filter(o => o.place === 'takeaway').length;
+  const cafeteriaCount = live.length - takeawayCount;
   const st = getSettings();
   return {
     day,
     orders: list.map(o => ({
-      id: o.id, no: o.no, name: o.name, emp: o.emp, tableNo: o.tableNo, ts: o.ts,
+      id: o.id, no: o.no, name: o.name, emp: o.emp, tableNo: o.tableNo, place: o.place, ts: o.ts,
       stamp: o.stamp, status: o.status, total: Number(o.total) || 0, payment: o.payment,
       items: (o.items || []).map(l => ({ name: l.name, qty: Number(l.qty) || 0, price: Number(l.price) || 0 })),
     })),
     ordersCount: live.length,
     canceledCount: list.length - live.length,
+    cafeteriaCount,
+    takeawayCount,
     total,
     qty,
     distinct: items.length,

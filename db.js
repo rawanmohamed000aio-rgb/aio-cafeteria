@@ -85,6 +85,11 @@ CREATE INDEX IF NOT EXISTS idx_votes_item ON votes(item_id);
   if (!cols.includes('table_no')) db.exec('ALTER TABLE orders ADD COLUMN table_no INTEGER');
 }
 {
+  /* order type: eaten in the cafeteria (with a table) or a takeaway collection (no table) */
+  const cols = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name);
+  if (!cols.includes('place')) db.exec("ALTER TABLE orders ADD COLUMN place TEXT NOT NULL DEFAULT 'cafeteria'");
+}
+{
   const cols = db.prepare('PRAGMA table_info(today_slots)').all().map(c => c.name);
   if (!cols.includes('cat')) db.exec("ALTER TABLE today_slots ADD COLUMN cat TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('active')) db.exec('ALTER TABLE today_slots ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
