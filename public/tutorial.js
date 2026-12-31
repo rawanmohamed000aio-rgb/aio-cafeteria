@@ -4,13 +4,13 @@
    ملف مستقل عشان مايتلمسش كود الصفحات التانية. */
 (function () {
   'use strict';
-  var HOME_VIDEO = '/site-guide-v2.mp4';
-  var HOME_POSTER = '/site-guide-v2-poster.jpg';
+  var HOME_VIDEO = '/site-guide-v3.mp4';
+  var HOME_POSTER = '/site-guide-v3-poster.jpg';
   var OPTIONS_VIDEO = '/site-options.mp4';
   var OPTIONS_POSTER = '/site-options-poster.jpg';
   /* فيديوهات الصفحة الرئيسية متوقفة لحد ما تختار: الملفات موجودة في public/
      وجاهزة، وبيكفي تحويل العلم ده لـ true عشان ترجع تاني. */
-  var SHOW_HOME_GUIDE = false;
+  var SHOW_HOME_GUIDE = true;
   var SHOW_OPTIONS = false;
   var ADMIN_VIDEO = '/admin-walkthrough.mp4';
   var ADMIN_POSTER = '/admin-walkthrough-poster.jpg';
